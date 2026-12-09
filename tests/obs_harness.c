@@ -474,6 +474,7 @@ int main(int argc, char **argv)
 		obs_data_set_int(s, "m_ronda_ganada_ef1", 0); /* CRT */
 		obs_data_set_double(s, "m_ronda_ganada_dur", 2.0);
 		obs_data_set_double(s, "m_espera", 1.0);
+		obs_data_set_double(s, "m_espera_ronda", 0.0);
 		obs_source_update(f, s);
 		obs_data_release(s);
 		os_sleep_ms(800);

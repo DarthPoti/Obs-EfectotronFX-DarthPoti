@@ -8,6 +8,7 @@
 - **Crea tus propios momentos** para cualquier juego: recuadro, «📸 Capturar ahora» y «Probar con la imagen de ahora». Los perfiles se **exportan e importan** en un archivo.
 - El efecto fijo es opcional: de serie viene **«Ninguno»** y la imagen se ve normal.
 - **Combos** de hasta 3 efectos y **★ Favoritos** (combos guardados para todos tus filtros).
+- En la última ronda, el efecto de ronda espera (5 s de serie, ajustable) por si llega el cartel de victoria o derrota de la partida: así solo sale el de partida.
 - **⏱ Tiempo mínimo entre efectos** (opcional, de 1 s a 10 min): evita efectos dobles o por error, venga el lanzamiento de un atajo, del Stream Deck o de un momento del juego.
 - Guía con un paso nuevo sobre los momentos.
 

@@ -92,6 +92,7 @@ struct efx {
 	volatile long kind_fx[EFX_M_COUNT][COMBO];
 	volatile float kind_dur[EFX_M_COUNT];
 	volatile float wait_s;
+	volatile float round_wait;
 	volatile bool gap_on;   /* tiempo minimo entre lanzamientos */
 	volatile float gap_s;
 	uint64_t last_launch;   /* hilo grafico */
@@ -127,6 +128,10 @@ struct efx {
 	struct efx_profile **plist;
 	size_t plist_n;
 	struct kind_state ks[EFX_M_COUNT];
+	int pend_kind; /* ronda esperando a confirmar que no es final de partida */
+	uint64_t pend_until;
+	float pend_score;
+	char pend_who[96];
 	char cur_game[64];
 
 	/* fuente vigilada (tick) */
@@ -240,6 +245,7 @@ static void efx_update(void *data, obs_data_t *s)
 		f->kind_dur[k] = (float)obs_data_get_double(s, key);
 	}
 	f->wait_s = (float)obs_data_get_double(s, "m_espera");
+	f->round_wait = (float)obs_data_get_double(s, "m_espera_ronda");
 	f->gap_on = obs_data_get_bool(s, "pausa_on");
 	f->gap_s = (float)obs_data_get_double(s, "pausa_s");
 	f->show_box = obs_data_get_bool(s, "cap_ver");
@@ -516,6 +522,13 @@ static void efx_tick(void *data, float seconds)
 	long cmd = os_atomic_exchange_long(&f->cmd, CMD_NONE);
 	if (cmd != CMD_NONE)
 		apply_cmd(f, cmd);
+	/* ronda confirmada (no llego el cartel de partida): aqui y no en el
+	 * detector, que se para si la fuente deja de dar imagen */
+	if (f->pend_kind >= 0 && os_gettime_ns() >= f->pend_until) {
+		int k = f->pend_kind;
+		f->pend_kind = -1;
+		fire_moment(f, k, f->pend_who, f->pend_score);
+	}
 	long tk = os_atomic_exchange_long(&f->test_kind, 0);
 	if (tk > 0 && tk <= EFX_M_COUNT)
 		fire_moment(f, (int)tk - 1, "prueba", 1.0f);
@@ -574,7 +587,9 @@ static void detect(struct efx *f)
 			continue;
 		for (int m = 0; m < p->nmoments; m++) {
 			const struct efx_moment_def *md = &p->moments[m];
-			if (!f->kind_on[md->kind])
+			/* victoria/derrota se miran aunque esten apagadas: sirven
+			 * para descartar la ronda que va justo antes */
+			if (!f->kind_on[md->kind] && md->kind != EFX_M_VICTORIA && md->kind != EFX_M_DERROTA)
 				continue;
 			for (int r = 0; r < md->nrefs; r++) {
 				float s = efx_ref_score(&md->refs[r], f->frame, EFX_AN_W * 4, md->rect);
@@ -605,7 +620,22 @@ static void detect(struct efx *f)
 		    (st->last_ns == 0 || now - st->last_ns >= (uint64_t)(f->wait_s * 1e9))) {
 			st->armed = false;
 			st->last_ns = now;
-			fire_moment(f, k, who[k] ? who[k] : "?", best[k]);
+			bool round = k == EFX_M_RONDA_GANADA || k == EFX_M_RONDA_PERDIDA;
+			bool match = k == EFX_M_VICTORIA || k == EFX_M_DERROTA;
+			if (match && f->pend_kind >= 0) {
+				blog(LOG_INFO, "[EfectotronFX] ronda descartada: era el final de la partida");
+				f->pend_kind = -1;
+			}
+			if (round && f->round_wait > 0.05f && f->kind_on[k]) {
+				/* en el ultimo asalto el cartel de ronda sale antes que el de
+				 * partida: se espera a ver si llega el de partida */
+				f->pend_kind = k;
+				f->pend_score = best[k];
+				snprintf(f->pend_who, sizeof(f->pend_who), "%s", who[k] ? who[k] : "?");
+				f->pend_until = now + (uint64_t)((double)f->round_wait * 1e9);
+			} else if (f->kind_on[k]) {
+				fire_moment(f, k, who[k] ? who[k] : "?", best[k]);
+			}
 		}
 	}
 }
@@ -930,6 +960,7 @@ static void *efx_create(obs_data_t *s, obs_source_t *ctx)
 		f->ks[k].armed = true;
 	f->mfx[0] = f->mfx[1] = f->mfx[2] = -1;
 	f->plist_ver = -1;
+	f->pend_kind = -1;
 	efx_update(f, s);
 	signal_handler_connect(obs_source_get_signal_handler(ctx), "enable", enable_cb, f);
 	obs_add_tick_callback(efx_tick, f);
@@ -1002,6 +1033,7 @@ static void efx_defaults(obs_data_t *s)
 	obs_data_set_default_string(s, "vigilar", "");
 	obs_data_set_default_string(s, "juego", "auto");
 	obs_data_set_default_double(s, "m_espera", 4.0);
+	obs_data_set_default_double(s, "m_espera_ronda", 5.0);
 	char key[64];
 	for (int k = 0; k < EFX_M_COUNT; k++) {
 		kind_key(k, "", key, sizeof(key));
@@ -1704,6 +1736,10 @@ static obs_properties_t *efx_properties(void *data)
 	obs_property_t *es = obs_properties_add_float_slider(mg, "m_espera", obs_module_text("Momentos.Espera"), 1.0,
 							     30.0, 0.5);
 	obs_property_float_set_suffix(es, " s");
+	obs_property_t *er = obs_properties_add_float_slider(mg, "m_espera_ronda", obs_module_text("Momentos.EsperaRonda"),
+							     0.0, 10.0, 0.5);
+	obs_property_float_set_suffix(er, " s");
+	obs_property_set_long_description(er, obs_module_text("Momentos.EsperaRonda.Ayuda"));
 	obs_property_t *mgp = obs_properties_add_group(props, "momentos", obs_module_text("Grupo.Momentos"),
 						       OBS_GROUP_CHECKABLE, mg);
 	obs_property_set_modified_callback(mgp, refresh_visibility);

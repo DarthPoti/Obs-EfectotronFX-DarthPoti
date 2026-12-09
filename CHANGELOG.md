@@ -1,6 +1,8 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
-## 1.1.0 - sin publicar
+## 1.1.0-beta.1 - 2026-12-09
+
+Primera versión pública (beta): funciona entera, quedan detalles por pulir. Incluye todo lo de la 1.0.0 (10 efectos por GPU, galería, disparo, atajos y Stream Deck; detalle más abajo) y además:
 
 - **Momentos del juego** (opcionales: se activan con su casilla): el filtro vigila la imagen de una fuente (la del juego) y lanza un efecto cuando reconoce un momento: te matan, ronda ganada, ronda perdida, victoria o derrota. Cada momento tiene su casilla, su efecto (o combo) y su duración, y un botón para probarlo. Solo mira la imagen: nunca lee la memoria del juego.
 - **Fuente que vigila** y **Juego** en el panel. «Automático» usa el perfil del juego que engancha la Captura de juego o, si no lo sabe (capturadora, captura de pantalla, Mac), prueba con todos.
@@ -12,7 +14,7 @@
 - **⏱ Tiempo mínimo entre efectos** (opcional, de 1 s a 10 min): evita efectos dobles o por error, venga el lanzamiento de un atajo, del Stream Deck o de un momento del juego.
 - Guía con un paso nuevo sobre los momentos.
 
-## 1.0.0 - sin publicar
+## 1.0.0 - no se publicó por separado (va dentro de 1.1.0-beta.1)
 
 Primera versión estable.
 

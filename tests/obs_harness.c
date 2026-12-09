@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <math.h>
+#include <stdlib.h>
 
 static int warnings = 0;
 static void log_handler(int lvl, const char *fmt, va_list args, void *p)
@@ -247,9 +248,9 @@ int main(int argc, char **argv)
 	CHECK(corner_red() > 240 && scan_diff() < 4, "desactivado: imagen original (esquina %d, lineas %d)", corner_red(), scan_diff());
 
 	/* ---- 3) disparo de 1 s: entra, dura y sale solo ---- */
-	upd_double(f, "disparo_s", 1.0);
+	upd_double(f, "disparo_s", 2.0);
 	click(f, "probar_disparo");
-	os_sleep_ms(800); /* 400 ms de entrada + algo */
+	os_sleep_ms(800); /* 400 ms de entrada + algo (disparo de 2 s en total) */
 	grab(scene_src);
 	CHECK(corner_red() < 20, "disparo: el efecto esta puesto (%d)", corner_red());
 	/* 1 s de disparo + 400 ms de salida: se espera hasta 4 s (CI lento) */
@@ -261,7 +262,7 @@ int main(int argc, char **argv)
 			break;
 	}
 	double gone = (os_gettime_ns() - ts) / 1e6 + 800.0;
-	CHECK(corner_red() > 240 && gone > 1500.0, "disparo: se ha ido solo a los %.0f ms (%d)", gone, corner_red());
+	CHECK(corner_red() > 240 && gone > 1700.0, "disparo: se ha ido solo a los %.0f ms (%d)", gone, corner_red());
 
 	/* ---- 4) coste: escena con y sin efecto ---- */
 	uint64_t t0 = os_gettime_ns();
@@ -303,6 +304,82 @@ int main(int argc, char **argv)
 	os_sleep_ms(600);
 	grab(scene_src);
 	CHECK(entering > 5 && corner_red() < 20, "ojo encendido: entra con transicion (%d -> %d)", entering, corner_red());
+
+
+	/* ---- 8) galeria: cada efecto compila y cambia la imagen ---- */
+	{
+		static const char *ids[] = {"crt", "vhs", "glitch", "cristal", "holograma",
+					    "nocturna", "pixelado", "color", "termica", "vineta"};
+		obs_source_t *img = NULL;
+		const char *img_path = getenv("EFX_IMAGEN");
+		if (img_path) {
+			obs_module_t *im = NULL;
+			if (obs_open_module(&im, "/usr/lib/x86_64-linux-gnu/obs-plugins/image-source.so",
+					    "/usr/share/obs/obs-plugins/image-source") == MODULE_SUCCESS &&
+			    obs_init_module(im)) {
+				obs_data_t *is = obs_data_create();
+				obs_data_set_string(is, "file", img_path);
+				img = obs_source_create("image_source", "Imagen", is, NULL);
+				obs_data_release(is);
+			}
+		}
+		obs_source_t *base = img ? img : color_src("Fondo2", 1920, 1080, true, 0);
+		obs_scene_t *sc2 = obs_scene_create("Galeria");
+		obs_source_t *sc2_src = obs_scene_get_source(sc2);
+		/* detras, un fondo de colores: asi se ven los efectos con transparencia (holograma) */
+		obs_source_t *detras = color_src("Detras", 1920, 1080, false, 0xFF4A2E2A); /* morado oscuro (ABGR) */
+		obs_scene_add(sc2, detras);
+		obs_sceneitem_t *it2 = obs_scene_add(sc2, base);
+		if (img) {
+			struct vec2 sc;
+			os_sleep_ms(500);
+			uint32_t w = obs_source_get_width(img);
+			float k = w ? 1920.0f / (float)w : 1.0f;
+			vec2_set(&sc, k, k);
+			obs_sceneitem_set_scale(it2, &sc);
+		}
+		obs_set_output_source(0, sc2_src);
+		os_sleep_ms(300);
+		grab(sc2_src);
+		static uint8_t ref[1920 * 1080 * 4];
+		memcpy(ref, frame, sizeof(ref));
+		save_shot("galeria-0-original");
+		obs_source_t *g = obs_source_create("efectotronfx_filter", "Galeria", NULL, NULL);
+		obs_source_filter_add(base, g);
+		for (int i = 0; i < 10; i++) {
+			int w0 = warnings;
+			obs_data_t *s = obs_data_create();
+			obs_data_set_int(s, "efecto", i);
+			obs_data_set_int(s, "entrada_ms", 0);
+			obs_source_update(g, s);
+			obs_data_release(s);
+			os_sleep_ms(400);
+			grab(sc2_src);
+			long long diff = 0;
+			for (int k = 0; k < 1920 * 1080 * 4; k += 4 * 7)
+				diff += abs((int)frame[k] - (int)ref[k]) + abs((int)frame[k + 1] - (int)ref[k + 1]) +
+					abs((int)frame[k + 2] - (int)ref[k + 2]);
+			char name[64];
+			snprintf(name, sizeof(name), "galeria-%d-%s", i + 1, ids[i]);
+			save_shot(name);
+			/* EFX_MINIATURAS: 24 fotogramas a 12 fps para la tira de la galeria */
+			if (getenv("EFX_MINIATURAS")) {
+				for (int k = 0; k < 24; k++) {
+					grab(sc2_src);
+					snprintf(name, sizeof(name), "mini-%s-%02d", ids[i], k);
+					save_shot(name);
+					os_sleep_ms(83);
+				}
+			}
+			CHECK(warnings == w0 && diff > 100000, "efecto %s: compila y cambia la imagen (diferencia %lld)", ids[i], diff);
+		}
+		obs_source_filter_remove(base, g);
+		obs_source_release(g);
+		obs_set_output_source(0, NULL);
+		obs_source_release(base);
+		obs_source_release(detras);
+		obs_scene_release(sc2);
+	}
 
 	/* ---- 7) quitar el filtro y cerrar sin colgarse ---- */
 	obs_source_filter_remove(fondo, f);

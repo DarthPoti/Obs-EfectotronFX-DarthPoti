@@ -1,0 +1,139 @@
+// EfectotronFX by DarthPoti - efecto "Holograma gama Tron"
+// Copyright (C) 2026 DarthPoti
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Escrito desde cero para EfectotronFX. Diseno de Patricia (holograma.frag), traducido a libobs.
+// Comunes: nivel (0..1) mezcla original y efecto; tiempo en s; tam = px.
+// Controles: p0 = parpadeo, p1 = lineas, p2 = marco (0/1), p3 = modo (0 transformar, 1 materializar); colA = base, colB = brillo
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 tam;
+uniform float nivel;
+uniform float tiempo;
+uniform float p0;
+uniform float p1;
+uniform float p2;
+uniform float p3;
+uniform float3 colA;
+uniform float3 colB;
+uniform texture2d marco;
+
+sampler_state textureSampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state borderSampler {
+	Filter   = Linear;
+	AddressU = Border;
+	AddressV = Border;
+	BorderColor = 00000000;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = v_in.uv;
+	return vert_out;
+}
+
+float hash1(float n)
+{
+	return frac(sin(n * 127.1) * 43758.5453);
+}
+
+float hash2(float2 p)
+{
+	return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+float luma(float3 c)
+{
+	return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+
+float4 holo(float2 p, float2 uv0, float extra)
+{
+	float esc = tam.y / 1080.0;
+	float2 px = 1.0 / tam;
+	float ranura = floor(tiempo * 8.0);
+	float hayGlitch = step(1.0 - (0.10 + 0.25 * p0 + extra), hash1(ranura));
+	float banda = floor(p.y * 24.0);
+	float corte = step(0.80, hash1(banda + ranura * 31.0)) * hayGlitch;
+	p.x += (hash1(banda * 7.0 + ranura) - 0.5) * 0.035 * corte * (0.4 + p0);
+	float yb = 1.0 - frac(tiempo / 3.2);
+	float db = (p.y - yb) / 0.035;
+	float barrido = exp(-db * db);
+	p.x += barrido * 0.004;
+	float2 ca = float2(2.0 * esc * px.x * (1.0 + 2.0 * hayGlitch), 0.0);
+	float4 cG = image.Sample(textureSampler, p);
+	float r = image.Sample(textureSampler, p + ca).r;
+	float b = image.Sample(textureSampler, p - ca).b;
+	float3 rgb = float3(r, cG.g, b);
+	float a = cG.a;
+	float l = luma(rgb);
+	float2 o = 1.5 * esc * px;
+	float4 sx1 = image.Sample(textureSampler, p + float2(o.x, 0.0));
+	float4 sx2 = image.Sample(textureSampler, p - float2(o.x, 0.0));
+	float4 sy1 = image.Sample(textureSampler, p + float2(0.0, o.y));
+	float4 sy2 = image.Sample(textureSampler, p - float2(0.0, o.y));
+	float lx = luma(sx1.rgb) * sx1.a - luma(sx2.rgb) * sx2.a;
+	float ly = luma(sy1.rgb) * sy1.a - luma(sy2.rgb) * sy2.a;
+	float borde = saturate(length(float2(lx, ly)) * 2.2);
+	float3 col = lerp(colA * 0.30, colB, smoothstep(0.04, 0.95, l));
+	col += colB * borde * 1.3;
+	float yref = p.y * 1080.0 - tiempo * 24.0;
+	float lin = 0.5 + 0.5 * sin(6.2831853 * yref / 4.0);
+	col *= 1.0 - (0.10 + 0.45 * p1) * lin;
+	col *= 1.0 - 0.08 * p1 * (0.5 + 0.5 * sin(6.2831853 * (p.y * 1080.0 + tiempo * 60.0) / 120.0));
+	col += colB * barrido * 0.45;
+	float f = 1.0 - p0 * 0.14 * hash1(floor(tiempo * 14.0));
+	f *= 1.0 - (0.45 + 0.25 * p0) * step(1.0 - (0.015 + 0.05 * p0 + extra), hash1(floor(tiempo * 16.0) + 3.7));
+	col += (hash2(p * tam + frac(tiempo) * 91.0) - 0.5) * 0.05;
+	float alfa = a * saturate(0.22 + l * 0.95 + borde) * 0.88 * f;
+	float4 m = marco.Sample(textureSampler, uv0);
+	float am = m.a * p2 * 0.85 * f;
+	col = lerp(col, colB * 1.1, am);
+	alfa = max(alfa, am);
+	return float4(col * f, alfa);
+}
+
+float4 PSEfecto(VertData v_in)
+{
+	float2 uv = v_in.uv;
+	float4 orig = image.Sample(textureSampler, uv);
+	float ys = lerp(-0.04, 1.04, nivel);
+	float dentro = 1.0 - smoothstep(ys - 0.004, ys + 0.004, uv.y);
+	float extra = 0.35 * (1.0 - smoothstep(0.0, 0.6, nivel)) * step(0.001, nivel);
+	float4 h = holo(uv, uv, extra);
+	float filo = exp(-abs(uv.y - ys) / 0.006) * step(0.001, nivel) * step(nivel, 0.999);
+	float4 fuera = lerp(orig, float4(0.0, 0.0, 0.0, 0.0), p3);
+	float4 res = lerp(fuera, h, dentro);
+	res.rgb += colB * filo * 1.2;
+	res.a = max(res.a, filo * 0.9);
+	return res;
+}
+
+// OBS mezcla el resultado con alfa premultiplicado (ONE, INVSRCALPHA)
+float4 PSMain(VertData v_in) : TARGET
+{
+	float4 c = PSEfecto(v_in);
+	return float4(c.rgb * c.a, c.a);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSMain(v_in);
+	}
+}

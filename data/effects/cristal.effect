@@ -1,0 +1,99 @@
+// EfectotronFX by DarthPoti - efecto "Cristal esmerilado"
+// Copyright (C) 2026 DarthPoti
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Escrito desde cero para EfectotronFX. Desenfoque granulado como un cristal de ducha, con tinte y brillo.
+// Comunes: nivel (0..1) mezcla original y efecto; tiempo en s; tam = px.
+// Controles: p0 = desenfoque, p1 = tinte (fuerza), p2 = brillo; colA = color del tinte
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 tam;
+uniform float nivel;
+uniform float tiempo;
+uniform float p0;
+uniform float p1;
+uniform float p2;
+uniform float p3;
+uniform float3 colA;
+uniform float3 colB;
+
+sampler_state textureSampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state borderSampler {
+	Filter   = Linear;
+	AddressU = Border;
+	AddressV = Border;
+	BorderColor = 00000000;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = v_in.uv;
+	return vert_out;
+}
+
+float hash1(float n)
+{
+	return frac(sin(n * 127.1) * 43758.5453);
+}
+
+float hash2(float2 p)
+{
+	return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+float luma(float3 c)
+{
+	return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+
+float4 PSEfecto(VertData v_in)
+{
+	float2 uv = v_in.uv;
+	float4 orig = image.Sample(textureSampler, uv);
+	float radio = (2.0 + 40.0 * p0) * (tam.y / 1080.0);
+	float2 px = 1.0 / tam;
+	float4 acc = float4(0.0, 0.0, 0.0, 0.0);
+	float ang0 = hash2(uv * tam) * 6.2831853;
+	// 16 muestras en espiral con giro al azar por pixel: grano de cristal
+	for (int i = 0; i < 16; i++) {
+		float fi = float(i);
+		float r = sqrt((fi + 0.5) / 16.0) * radio;
+		float a = ang0 + fi * 2.39996;
+		acc += image.Sample(textureSampler, uv + float2(cos(a), sin(a)) * r * px);
+	}
+	acc /= 16.0;
+	float3 col = acc.rgb;
+	col = lerp(col, col * colA + colA * 0.08, p1 * 0.6);
+	col = col * (0.85 + 0.5 * p2) + 0.06 * p2;
+	float4 fx = float4(saturate(col), acc.a);
+	return lerp(orig, fx, nivel);
+}
+
+// OBS mezcla el resultado con alfa premultiplicado (ONE, INVSRCALPHA)
+float4 PSMain(VertData v_in) : TARGET
+{
+	float4 c = PSEfecto(v_in);
+	return float4(c.rgb * c.a, c.a);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSMain(v_in);
+	}
+}

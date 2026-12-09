@@ -56,25 +56,22 @@ static void pin_module(void)
 #endif
 }
 
-/* Texto de ayuda del filtro con el logo de EfectotronFX delante. En Windows
+/* URL file:/// absoluta de un archivo de data/ (o NULL). En Windows
  * obs_module_file da una ruta RELATIVA ("../../data/...") con '\\' y
  * espacios ("Program Files"): Qt no encuentra la imagen y sale el icono de
- * archivo roto. Hace falta una URL file:/// absoluta, con '/' y los
- * caracteres raros codificados. */
-void efectotronfx_add_info(obs_properties_t *props, const char *name, const char *text)
+ * archivo roto. Hace falta la ruta absoluta, con '/' y lo raro codificado. */
+char *efectotronfx_file_url(const char *file)
 {
-	char *rel = obs_module_file("logo-efectotronfx.png");
-	char *logo = rel ? os_get_abs_path_ptr(rel) : NULL;
+	char *rel = obs_module_file(file);
+	char *abs = rel ? os_get_abs_path_ptr(rel) : NULL;
 	bfree(rel);
-	if (!logo) {
-		obs_properties_add_text(props, name, text, OBS_TEXT_INFO);
-		return;
-	}
+	if (!abs)
+		return NULL;
 	struct dstr url = {0};
 	dstr_copy(&url, "file://");
-	if (logo[0] != '/')
+	if (abs[0] != '/')
 		dstr_cat(&url, "/"); /* C:/... -> file:///C:/... */
-	for (const unsigned char *c = (const unsigned char *)logo; *c; c++) {
+	for (const unsigned char *c = (const unsigned char *)abs; *c; c++) {
 		if (*c == '\\')
 			dstr_cat_ch(&url, '/');
 		else if (*c <= ' ' || *c >= 0x7f || *c == '%' || *c == '#' || *c == '?' || *c == '"' ||
@@ -83,16 +80,27 @@ void efectotronfx_add_info(obs_properties_t *props, const char *name, const char
 		else
 			dstr_cat_ch(&url, (char)*c);
 	}
+	bfree(abs);
+	return url.array;
+}
+
+/* Texto de ayuda del filtro con el logo de EfectotronFX delante. */
+void efectotronfx_add_info(obs_properties_t *props, const char *name, const char *text)
+{
+	char *url = efectotronfx_file_url("logo-efectotronfx.png");
+	if (!url) {
+		obs_properties_add_text(props, name, text, OBS_TEXT_INFO);
+		return;
+	}
 	struct dstr s = {0};
 	dstr_printf(&s,
 		    "<table><tr><td><img src=\"%s\" width=\"48\" "
 		    "height=\"48\"></td><td style=\"padding-left:10px;"
 		    "vertical-align:middle\">%s</td></tr></table>",
-		    url.array, text);
+		    url, text);
 	obs_properties_add_text(props, name, s.array, OBS_TEXT_INFO);
 	dstr_free(&s);
-	dstr_free(&url);
-	bfree(logo);
+	bfree(url);
 }
 
 bool obs_module_load(void)

@@ -27,5 +27,7 @@ if errorlevel 1 exit /b 1
 dumpbin /exports "%OUT%\efectotronfx-guia.dll" | findstr mv_guide_qt_show || exit /b 1
 dumpbin /exports "%OUT%\efectotronfx-guia.dll" | findstr mv_menu_qt_add || exit /b 1
 dumpbin /exports "%OUT%\efectotronfx-guia.dll" | findstr mv_menu_qt_remove_all || exit /b 1
+dumpbin /exports "%OUT%\efectotronfx-guia.dll" | findstr mv_gallery_qt_show || exit /b 1
+dumpbin /exports "%OUT%\efectotronfx-guia.dll" | findstr mv_gallery_qt_close || exit /b 1
 dumpbin /dependents "%OUT%\efectotronfx-guia.dll"
 echo Listo: %OUT%\efectotronfx-guia.dll

@@ -3,6 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #ifndef EFECTOTRONFX_VERSION
-#define EFECTOTRONFX_VERSION "0.1.0"
+#define EFECTOTRONFX_VERSION "1.0.0"
 #endif
 #define EFECTOTRONFX_REPO "DarthPoti/Obs-EfectotronFX-DarthPoti"

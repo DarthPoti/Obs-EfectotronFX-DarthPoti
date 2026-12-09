@@ -1,0 +1,116 @@
+// EfectotronFX by DarthPoti - efecto "Camara termica"
+// Copyright (C) 2026 DarthPoti
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Escrito desde cero para EfectotronFX. Vision de calor: la luminosidad se pasa a una paleta termica.
+// Comunes: nivel (0..1) mezcla original y efecto; tiempo en s; tam = px.
+// Controles: p0 = paleta (0 hierro, 1 arcoiris, 2 blanco caliente), p1 = contraste
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 tam;
+uniform float nivel;
+uniform float tiempo;
+uniform float p0;
+uniform float p1;
+uniform float p2;
+uniform float p3;
+uniform float3 colA;
+uniform float3 colB;
+
+sampler_state textureSampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state borderSampler {
+	Filter   = Linear;
+	AddressU = Border;
+	AddressV = Border;
+	BorderColor = 00000000;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = v_in.uv;
+	return vert_out;
+}
+
+float hash1(float n)
+{
+	return frac(sin(n * 127.1) * 43758.5453);
+}
+
+float hash2(float2 p)
+{
+	return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+float luma(float3 c)
+{
+	return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+
+float3 hierro(float t)
+{
+	float3 a = float3(0.02, 0.0, 0.12);
+	float3 b = float3(0.45, 0.0, 0.55);
+	float3 c = float3(0.95, 0.25, 0.10);
+	float3 d = float3(1.0, 0.85, 0.15);
+	float3 e = float3(1.0, 1.0, 0.95);
+	if (t < 0.25) return lerp(a, b, t / 0.25);
+	if (t < 0.5) return lerp(b, c, (t - 0.25) / 0.25);
+	if (t < 0.75) return lerp(c, d, (t - 0.5) / 0.25);
+	return lerp(d, e, (t - 0.75) / 0.25);
+}
+
+float3 arcoiris(float t)
+{
+	return saturate(float3(1.5 - abs(t * 4.0 - 3.0), 1.5 - abs(t * 4.0 - 2.0), 1.5 - abs(t * 4.0 - 1.0)));
+}
+
+float4 PSEfecto(VertData v_in)
+{
+	float2 uv = v_in.uv;
+	float4 orig = image.Sample(textureSampler, uv);
+	// un poco de suavizado: el calor no tiene bordes nitidos
+	float2 o = 2.0 / tam;
+	float l = (luma(orig.rgb) * 2.0 + luma(image.Sample(textureSampler, uv + float2(o.x, 0.0)).rgb) +
+		   luma(image.Sample(textureSampler, uv - float2(o.x, 0.0)).rgb) +
+		   luma(image.Sample(textureSampler, uv + float2(0.0, o.y)).rgb) +
+		   luma(image.Sample(textureSampler, uv - float2(0.0, o.y)).rgb)) / 6.0;
+	l = saturate((l - 0.5) * (0.8 + 1.6 * p1) + 0.5);
+	float3 col;
+	if (p0 < 0.5)
+		col = hierro(l);
+	else if (p0 < 1.5)
+		col = arcoiris(l);
+	else
+		col = float3(l, l, l);
+	float4 fx = float4(col, orig.a);
+	return lerp(orig, fx, nivel);
+}
+
+// OBS mezcla el resultado con alfa premultiplicado (ONE, INVSRCALPHA)
+float4 PSMain(VertData v_in) : TARGET
+{
+	float4 c = PSEfecto(v_in);
+	return float4(c.rgb * c.a, c.a);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSMain(v_in);
+	}
+}

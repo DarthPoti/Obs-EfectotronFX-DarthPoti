@@ -61,6 +61,34 @@ typedef int (*mv_menu_qt_add_fn)(int abi, void *main_window, const char *plugin,
 MV_GUIDE_API void mv_menu_qt_remove_all(void);
 typedef void (*mv_menu_qt_remove_all_fn)(void);
 
+/* ---------- galeria de efectos ----------
+ * Ventana con las miniaturas animadas de cada efecto (tira de 24 fotogramas
+ * de 192x108 en horizontal, 12 fps). Al pulsar "Aplicar" (o doble clic) se
+ * llama a cb(data, id) desde el hilo de la interfaz; lo que devuelve se
+ * muestra como estado (texto UTF-8, puede ser NULL). */
+struct mv_gallery_item {
+	int id;
+	const char *name;  /* nombre del efecto */
+	const char *strip; /* ruta a la tira .png (o NULL) */
+};
+
+struct mv_gallery_labels {
+	const char *window_title;
+	const char *hint;  /* explicacion de arriba */
+	const char *apply; /* "Aplicar a la fuente seleccionada" */
+	const char *close; /* "Cerrar" */
+	const char *footer;
+};
+
+typedef const char *(*mv_gallery_cb)(void *data, int id);
+MV_GUIDE_API int mv_gallery_qt_show(int abi, void *parent, const struct mv_gallery_labels *labels,
+				    const struct mv_gallery_item *items, int count, mv_gallery_cb cb, void *data);
+typedef int (*mv_gallery_qt_show_fn)(int abi, void *parent, const struct mv_gallery_labels *labels,
+				     const struct mv_gallery_item *items, int count, mv_gallery_cb cb, void *data);
+/* cierra la galeria si esta abierta (al salir de OBS) */
+MV_GUIDE_API void mv_gallery_qt_close(void);
+typedef void (*mv_gallery_qt_close_fn)(void);
+
 #ifdef __cplusplus
 }
 #endif

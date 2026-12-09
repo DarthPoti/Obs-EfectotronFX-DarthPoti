@@ -20,6 +20,7 @@
 #include "guide.h"
 #include "guide-qt.h"
 #include "version.h"
+#include "galeria.h"
 
 #define GUIDE_STEPS 7
 #define GUIDE_URL "https://github.com/DarthPoti/Obs-EfectotronFX-DarthPoti#uso-r%C3%A1pido"
@@ -203,6 +204,14 @@ static mv_menu_qt_remove_all_fn load_qt_menu_remove(void)
 {
 	return (mv_menu_qt_remove_all_fn)guide_sym("mv_menu_qt_remove_all");
 }
+mv_gallery_qt_show_fn efectotronfx_load_gallery(void)
+{
+	return (mv_gallery_qt_show_fn)guide_sym("mv_gallery_qt_show");
+}
+static mv_gallery_qt_close_fn load_gallery_close(void)
+{
+	return (mv_gallery_qt_close_fn)guide_sym("mv_gallery_qt_close");
+}
 #elif defined(MV_NO_QT)
 static mv_guide_qt_show_fn load_qt_guide(void)
 {
@@ -213,6 +222,14 @@ static mv_menu_qt_add_fn load_qt_menu_add(void)
 	return NULL;
 }
 static mv_menu_qt_remove_all_fn load_qt_menu_remove(void)
+{
+	return NULL;
+}
+mv_gallery_qt_show_fn efectotronfx_load_gallery(void)
+{
+	return NULL;
+}
+static mv_gallery_qt_close_fn load_gallery_close(void)
 {
 	return NULL;
 }
@@ -228,6 +245,14 @@ static mv_menu_qt_add_fn load_qt_menu_add(void)
 static mv_menu_qt_remove_all_fn load_qt_menu_remove(void)
 {
 	return mv_menu_qt_remove_all;
+}
+mv_gallery_qt_show_fn efectotronfx_load_gallery(void)
+{
+	return mv_gallery_qt_show;
+}
+static mv_gallery_qt_close_fn load_gallery_close(void)
+{
+	return mv_gallery_qt_close;
 }
 #endif
 
@@ -372,6 +397,9 @@ static void on_event(enum obs_frontend_event ev, void *data)
 	if (ev == OBS_FRONTEND_EVENT_EXIT && qt_menu_used) {
 		/* quitar nuestras opciones del menu antes de que se descargue el
 		 * plugin: asi Qt nunca llama a codigo que ya no esta */
+		mv_gallery_qt_close_fn gc = load_gallery_close();
+		if (gc)
+			gc();
 		mv_menu_qt_remove_all_fn rm = load_qt_menu_remove();
 		if (rm)
 			rm();
@@ -387,6 +415,7 @@ static void on_event(enum obs_frontend_event ev, void *data)
 
 void efectotronfx_guide_init(void)
 {
+	efectotronfx_gallery_menu();
 	efectotronfx_menu_add("MenuCP.Guia", "Menu.Guia", menu_guide, NULL);
 	efectotronfx_menu_add("MenuCP.Novedades", "Menu.Novedades", menu_news, NULL);
 	obs_frontend_add_event_callback(on_event, NULL);

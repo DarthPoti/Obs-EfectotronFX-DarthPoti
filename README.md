@@ -5,15 +5,14 @@
 
 Gratis y de código abierto: una alternativa gratuita a StreamFX y a los packs de shaders de pago. Windows, macOS y Linux. Autor: **DarthPoti**.
 
-> ⚠️ **Versión en desarrollo (fase 0).** Por ahora solo trae el efecto CRT retro. La galería completa llega en la 1.0.0.
-
 ## Características
 
-- Filtro **«EfectotronFX by DarthPoti»** para cualquier fuente o escena.
+- Filtro **«EfectotronFX by DarthPoti»** para cualquier fuente o escena, con **10 efectos**: CRT retro, VHS, glitch, cristal esmerilado, holograma gama Tron, visión nocturna, pixelado, filtros de color, cámara térmica y viñeta con aberración.
+- **Galería** con miniaturas animadas en Herramientas › CodePoti › EfectotronFX: un clic y el efecto se pone en la fuente seleccionada.
 - Efectos por **GPU**: no gastan nada mientras están apagados.
 - Solo **tres controles claros** por efecto, sin parámetros técnicos.
 - **Transición suave** de entrada y salida, con tiempos y curva a elegir.
-- **Disparo**: el efecto entra, dura unos segundos (2 s por defecto) y se va solo.
+- **Disparo**: el efecto entra, dura el tiempo elegido (2 s por defecto, en total) y se va solo.
 - **Atajos de teclado** y **Stream Deck** (disparo, activar, desactivar, alternar).
 - **Solo en directo**: se activa al pasar a directo la escena con esa fuente.
 - Si un efecto falla, la imagen pasa tal cual: **nunca rompe OBS**.

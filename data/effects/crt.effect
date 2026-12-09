@@ -5,16 +5,16 @@
 // Pantalla de tubo: curvatura, lineas de barrido, mascara de fosforo RGB,
 // separacion de color en los bordes, vineta y un leve parpadeo.
 // nivel (0..1) mezcla la imagen original con el efecto (transicion suave).
-// c1 = curvatura, c2 = lineas, c3 = brillo (0..1).
+// p0 = curvatura, p1 = lineas, p2 = brillo (0..1).
 
 uniform float4x4 ViewProj;
 uniform texture2d image;
 uniform float2 tam;
 uniform float nivel;
 uniform float tiempo;
-uniform float c1;
-uniform float c2;
-uniform float c3;
+uniform float p0;
+uniform float p1;
+uniform float p2;
 
 sampler_state textureSampler {
 	Filter   = Linear;
@@ -36,19 +36,19 @@ VertData VSDefault(VertData v_in)
 	return vert_out;
 }
 
-float4 PSCrt(VertData v_in) : TARGET
+float4 PSEfecto(VertData v_in)
 {
 	float4 orig = image.Sample(textureSampler, v_in.uv);
 
 	// curvatura de tubo: deformacion de barril
 	float2 p = v_in.uv * 2.0 - 1.0;
-	float k = c1 * 0.18;
+	float k = p0 * 0.18;
 	p = p * (1.0 + k * dot(p, p));
 	float2 uv = p * 0.5 + 0.5;
 	float dentro = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
 
 	// separacion de color, mas fuerte hacia los bordes
-	float2 sep = (uv - 0.5) * (1.5 / tam.x) * (1.0 + 2.0 * c1);
+	float2 sep = (uv - 0.5) * (1.5 / tam.x) * (1.0 + 2.0 * p0);
 	float4 col;
 	col.r = image.Sample(textureSampler, uv + sep).r;
 	col.g = image.Sample(textureSampler, uv).g;
@@ -57,25 +57,32 @@ float4 PSCrt(VertData v_in) : TARGET
 
 	// lineas de barrido: una linea oscura cada 3 pixeles de la fuente
 	float linea = 0.5 + 0.5 * cos(uv.y * tam.y * 2.0944);
-	col.rgb *= 1.0 - c2 * 0.55 * (1.0 - linea);
+	col.rgb *= 1.0 - p1 * 0.55 * (1.0 - linea);
 
 	// mascara de fosforo RGB por columnas
 	float colx = fmod(floor(v_in.uv.x * tam.x), 3.0);
 	float3 sel = float3(1.0 - step(0.5, colx), step(0.5, colx) * (1.0 - step(1.5, colx)), step(1.5, colx));
 	float3 masc = 0.8 + 0.2 * sel;
-	col.rgb *= lerp(float3(1.0, 1.0, 1.0), masc, c2 * 0.6);
+	col.rgb *= lerp(float3(1.0, 1.0, 1.0), masc, p1 * 0.6);
 
 	// vineta del tubo
 	float2 d = uv - 0.5;
-	float vin = saturate(1.0 - dot(d, d) * (0.9 + 1.6 * c1));
+	float vin = saturate(1.0 - dot(d, d) * (0.9 + 1.6 * p0));
 	col.rgb *= lerp(1.0, vin, 0.85);
 
 	// brillo (compensa lo que oscurecen lineas y mascara) y parpadeo
 	float parpadeo = 1.0 + 0.015 * sin(tiempo * 52.0);
-	col.rgb *= (0.85 + c3 * 0.9) * parpadeo;
+	col.rgb *= (0.85 + p2 * 0.9) * parpadeo;
 
 	col *= dentro;
 	return lerp(orig, col, nivel);
+}
+
+// OBS mezcla el resultado con alfa premultiplicado (ONE, INVSRCALPHA)
+float4 PSCrt(VertData v_in) : TARGET
+{
+	float4 c = PSEfecto(v_in);
+	return float4(c.rgb * c.a, c.a);
 }
 
 technique Draw

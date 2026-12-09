@@ -6,26 +6,26 @@ BG, PANEL, PANEL2, RED, BLUE, LIGHT, GREY = '#11161d', '#1a212b', '#232c38', '#c
 
 T = {
  'es': dict(
-  tag='Mueve fuentes y grupos de A a B con animación suave', b1='Fuentes y grupos', b2='Stream Deck', b3='Gratis', b4='Win · Mac · Linux',
-  news='NOVEDADES', n1='Logo en el panel del filtro', n2='Instalador con diseño nuevo', n3='Tus ajustes se mantienen',
+  tag='Efectos visuales por GPU que entran y salen con suavidad', b1='10 efectos', b2='Stream Deck', b3='Gratis', b4='Win · Mac · Linux',
+  news='NOVEDADES', n1='10 efectos: CRT, VHS, glitch, holograma...', n2='Disparo, atajos y Stream Deck', n3='Galería con miniaturas animadas',
   srcs='Fuentes', cam='Cámara', ovl='Overlay', game='Juego', filt='Filtros', props='Propiedades', hide='Ocultar',
   vfilt='Filtros de efectos', f1='Corrección de color', f2='Recortar/Rellenar', f3='Máscara de imagen',
-  canvas='Lienzo', capA='Capturar posición A', capB='Capturar posición B',
-  preset='Preset', pval='Al centro y más grande', resize='Cambiar el tamaño en los presets', apply='Aplicar preset',
-  dur='Duración', curve='Curva', smooth='Suave (recomendada)', anim='Animar también el tamaño', bg='Desenfocar', bgv='Todo lo que hay detrás', btype='Tipo', gauss='Gaussiano',
-  eyeon='Encendido = B', eyeoff='Apagado = A', hk='Atajo', sd='Stream Deck', ws='obs-websocket', goB='▶ Ir a B', backA='◀ Volver a A',
-  done='¡LISTO!', more='Combina varios filtros a tu gusto',
+  efecto='Efecto', holo='Holograma gama Tron', c1='Parpadeo', c2='Líneas de barrido', c3='Marco HUD', gal='O elígelo en Herramientas › CodePoti › EfectotronFX › Galería',
+  ini='Activo al abrir OBS', live='Solo mientras esté en directo', ent='Entrada', sal='Salida', disp='Disparo',
+  shot='⚡ Disparo', on='▶ Activar', off='■ Desactivar', t_in='entra', t_on='activo', t_out='sale',
+  hk='Atajo', sd='Stream Deck', sdtxt='acción «Tecla de acceso rápido»', hkname='EfectotronFX (Cámara): disparo',
+  done='¡LISTO!', more='Pon efectos en varias fuentes y combínalos',
  ),
  'en': dict(
-  tag='Moves sources and groups from A to B with smooth animation', b1='Sources & groups', b2='Stream Deck', b3='Free', b4='Win · Mac · Linux',
-  news="WHAT'S NEW", n1='Logo in the filter panel', n2='Installer with a new look', n3='Your settings are kept',
+  tag='GPU visual effects that fade in and out smoothly', b1='10 effects', b2='Stream Deck', b3='Free', b4='Win · Mac · Linux',
+  news="WHAT'S NEW", n1='10 effects: CRT, VHS, glitch, hologram...', n2='Shot, hotkeys and Stream Deck', n3='Gallery with animated previews',
   srcs='Sources', cam='Camera', ovl='Overlay', game='Game', filt='Filters', props='Properties', hide='Hide',
   vfilt='Effect filters', f1='Color Correction', f2='Crop/Pad', f3='Image Mask',
-  canvas='Canvas', capA='Capture position A', capB='Capture position B',
-  preset='Preset', pval='Center and bigger', resize='Change size in presets', apply='Apply preset',
-  dur='Duration', curve='Curve', smooth='Smooth (recommended)', anim='Animate size too', bg='Blur', bgv='Everything behind it', btype='Type', gauss='Gaussian',
-  eyeon='On = B', eyeoff='Off = A', hk='Hotkey', sd='Stream Deck', ws='obs-websocket', goB='▶ Go to B', backA='◀ Back to A',
-  done='ALL SET!', more='Combine several filters as you like',
+  efecto='Effect', holo='Tron hologram', c1='Flicker', c2='Scanlines', c3='HUD frame', gal='Or pick it in Tools › CodePoti › EfectotronFX › Gallery',
+  ini='Active when OBS starts', live='Only while it is live', ent='Fade in', sal='Fade out', disp='Shot',
+  shot='⚡ Shot', on='▶ Turn on', off='■ Turn off', t_in='in', t_on='active', t_out='out',
+  hk='Hotkey', sd='Stream Deck', sdtxt='“Hotkey” action', hkname='EfectotronFX (Camera): shot',
+  done='ALL SET!', more='Put effects on several sources and combine them',
  ),
 }
 
@@ -54,7 +54,7 @@ def page(body):
 
 def e(s): return html.escape(s)
 def wordmark(size):
-    return f'<span class="osw" style="font-size:{size}px;font-weight:bold;letter-spacing:2px">MOVE<span style="color:{BLUE}">TRON</span></span>'
+    return f'<span class="osw" style="font-size:{size}px;font-weight:bold;letter-spacing:2px">EFECTOTRON<span style="color:{BLUE}">FX</span></span>'
 def chk(on=True):
     return f'<span class="check" style="background:{BLUE if on else "#2b3542"};border:1px solid {BLUE if on else "#4a5563"}">{"✓" if on else ""}</span>'
 def combo(v, w=170):
@@ -63,8 +63,8 @@ def combo(v, w=170):
 def p1(t):
     badges=''.join(f'<span style="border:1px solid #3a4655;background:#1a212bcc;border-radius:12px;padding:4px 10px;font-size:11px;margin:0 4px;">{e(b)}</span>' for b in (t['b1'],t['b2'],t['b3'],t['b4']))
     return page(f'''
-<img src="efectotronfx-icono-256.png" style="position:absolute;left:96px;top:34px;height:112px">
-<div style="position:absolute;left:226px;top:52px">{wordmark(54)}<div class="mono" style="color:{GREY};font-size:13px;margin-top:2px">BY DARTHPOTI</div></div>
+<img src="efectotronfx-icono-256.png" style="position:absolute;left:40px;top:34px;height:112px">
+<div style="position:absolute;left:166px;top:56px">{wordmark(44)}<div class="mono" style="color:{GREY};font-size:13px;margin-top:2px">BY DARTHPOTI</div></div>
 <div style="position:absolute;top:168px;width:100%;text-align:center;font-size:15px">{e(t['tag'])}</div>
 <div style="position:absolute;top:204px;width:100%;text-align:center">{badges}</div>''')
 
@@ -105,61 +105,66 @@ def p2(t):
 <div class="num" style="left:362px;top:203px">2</div>
 <div class="num" style="left:500px;top:100px">3</div>''')
 
-def canvas(inner, left=24, top=26, w=300, h=170):
-    return f'''<div class="win" style="left:{left}px;top:{top}px;width:{w}px;height:{h+22}px">
- <div class="wt">{{c}}</div>
- <div style="position:absolute;left:0;top:22px;width:{w-2}px;height:{h-2}px;background:linear-gradient(135deg,#202c3b,#151b23);overflow:hidden;border-radius:0 0 6px 6px">{inner}</div>
-</div>'''
+def slider(pct, val):
+    return (f'<div style="display:flex;align-items:center;gap:8px"><div style="width:120px;height:4px;background:#3a4655;border-radius:2px;position:relative">'
+            f'<div style="width:{pct}%;height:4px;background:{BLUE};border-radius:2px"></div><div style="position:absolute;left:{pct-2}%;top:-5px;width:14px;height:14px;border-radius:50%;background:{LIGHT}"></div></div>'
+            f'<span class="btn">{e(val)}</span></div>')
+
+def row(label, ctl, hl=''):
+    return f'<div style="display:flex;align-items:center;margin:9px 0;font-size:11px"><div style="width:120px;text-align:right;color:#aab4c0;padding-right:10px">{e(label)}</div><div class="{hl}">{ctl}</div></div>'
 
 def p3(t):
-    cv=canvas(f'<div class="box" style="left:16px;top:96px;width:84px;height:56px;background:{BLUE}44;border:2px solid {BLUE}">A</div>').replace('{c}',e(t['canvas']))
-    return page(cv+f'''
-<div style="position:absolute;left:346px;top:92px"><span class="btn hl" style="padding:8px 14px;font-size:12px">📍 {e(t['capA'])}</span></div>''')
+    return page(f'''
+<div class="win" style="left:18px;top:14px;width:524px;height:204px">
+ <div class="wt">EfectotronFX by DarthPoti</div>
+ <img src="holograma.png" style="position:absolute;left:14px;top:36px;width:200px;height:112px;border-radius:4px;border:1px solid #3a4655">
+ <div style="position:absolute;left:226px;top:30px">
+  {row(t['efecto'], combo(t['holo'], 150), 'hl')}
+  {row(t['c1'], slider(40, '40'))}
+  {row(t['c2'], slider(60, '60'))}
+  {row(t['c3'], chk(True))}
+ </div>
+</div>
+<div style="position:absolute;left:18px;top:228px;font-size:12px;color:#9fb3c8">✦ {e(t['gal'])}</div>''')
 
 def p4(t):
-    inner=(f'<div class="box" style="left:16px;top:96px;width:84px;height:56px;border:2px dashed #7d8896;color:#7d8896">A</div>'
-           f'<div class="box" style="left:96px;top:30px;width:126px;height:84px;background:{BLUE}44;border:2px solid {BLUE}">B</div>'
-           f'<div style="position:absolute;left:84px;top:84px;color:{BLUE};font-size:30px;transform:rotate(-35deg)">➜</div>')
-    cv=canvas(inner, w=270).replace('{c}',e(t['canvas']))
-    return page(cv+f'''
-<div style="position:absolute;left:310px;top:30px"><span class="btn hl" style="padding:6px 12px;font-size:11.5px">📍 {e(t['capB'])}</span></div>
-<div class="win" style="left:306px;top:84px;width:236px;height:150px;padding:28px 12px 0">
- <div class="wt" style="position:absolute;left:0;top:0;width:100%">{e(t['preset'])}</div>
- <div style="font-size:11px">{combo(t['pval'],206)}</div>
- <div class="hl" style="margin-top:12px;font-size:10.5px;display:flex;align-items:center;gap:7px;padding:3px 4px">{chk(False)} {e(t['resize'])}</div>
- <div style="margin-top:12px"><span class="btn">{e(t['apply'])}</span></div>
-</div>''')
-
-def p5(t):
-    row=lambda label,ctl,hl='': f'<div style="display:flex;align-items:center;margin:10px 0;font-size:11.5px"><div style="width:150px;text-align:right;color:#aab4c0;padding-right:12px">{e(label)}</div><div class="{hl}">{ctl}</div></div>'
-    slider=f'<div style="display:flex;align-items:center;gap:8px"><div style="width:150px;height:4px;background:#3a4655;border-radius:2px;position:relative"><div style="width:16%;height:4px;background:{BLUE};border-radius:2px"></div><div style="position:absolute;left:15%;top:-5px;width:14px;height:14px;border-radius:50%;background:{LIGHT}"></div></div><span class="btn">800 ms</span></div>'
     return page(f'''
-<div class="win" style="left:40px;top:16px;width:480px;height:228px">
+<div class="win" style="left:40px;top:18px;width:480px;height:224px">
  <div class="wt">EfectotronFX by DarthPoti</div>
- <div style="padding:6px 14px">
-  {row(t['dur'],slider,'hl')}
-  {row(t['curve'],combo(t['smooth']),'hl')}
-  {row(t['anim'],chk(True))}
-  {row(t['bg'],combo(t['bgv']))}
-  {row(t['btype'],combo(t['gauss']))}
+ <div style="padding:8px 14px">
+  <div style="display:flex;gap:8px;align-items:center;font-size:11.5px;margin:8px 0 6px 40px">{chk(True)} {e(t['ini'])}</div>
+  <div class="hl" style="display:inline-flex;gap:8px;align-items:center;font-size:11.5px;margin:4px 0 6px 40px;padding:2px 4px">{chk(False)} {e(t['live'])}</div>
+  {row(t['ent'], slider(14, '400 ms'))}
+  {row(t['sal'], slider(14, '400 ms'))}
+  {row(t['disp'], slider(5, '2 s'), 'hl')}
  </div>
 </div>''')
 
+def p5(t):
+    seg=lambda w,c,l: f'<div style="width:{w}px;height:28px;background:{c};display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff">{e(l)}</div>'
+    return page(f'''
+<div style="position:absolute;left:40px;top:40px;display:flex;gap:10px">
+ <span class="btn hl" style="padding:8px 16px;font-size:13px">{e(t['shot'])}</span>
+ <span class="btn" style="padding:8px 16px;font-size:13px">{e(t['on'])}</span>
+ <span class="btn" style="padding:8px 16px;font-size:13px">{e(t['off'])}</span>
+</div>
+<div style="position:absolute;left:40px;top:130px;display:flex;border-radius:5px;overflow:hidden;border:1px solid #3a4655">
+ {seg(100, BLUE+'88', t['t_in'])}{seg(280, BLUE, t['t_on'])}{seg(100, BLUE+'88', t['t_out'])}
+</div>
+<div class="mono" style="position:absolute;left:40px;top:168px;width:480px;display:flex;justify-content:space-between;font-size:11px;color:#9fb3c8"><span>0 s</span><span>2 s</span></div>''')
+
 def p6(t):
     key=lambda k: f'<span class="mono" style="background:#2b3542;border:1px solid #4a5563;border-bottom-width:3px;border-radius:4px;padding:2px 7px;font-size:12px">{k}</span>'
-    sd=''.join(f'<div style="width:34px;height:34px;border-radius:6px;background:{"#1f3a57" if i==4 else "#222a35"};border:1px solid {BLUE if i==4 else "#333d4a"};display:flex;align-items:center;justify-content:center;font-size:15px">{"⇄" if i==4 else ""}</div>' for i in range(8))
+    sd=''.join(f'<div style="width:34px;height:34px;border-radius:6px;background:{"#1f3a57" if i==5 else "#222a35"};border:1px solid {BLUE if i==5 else "#333d4a"};display:flex;align-items:center;justify-content:center;font-size:15px">{"⚡" if i==5 else ""}</div>' for i in range(8))
     return page(f'''
-<div class="win" style="left:26px;top:24px;width:230px;height:120px;padding:32px 14px 0">
- <div class="wt" style="position:absolute;left:0;top:0;width:100%">{e(t['filt'])}</div>
- <div style="display:flex;align-items:center;gap:10px;font-size:12px;margin-bottom:12px"><span style="font-size:18px">👁</span> {e(t['eyeon'])}</div>
- <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#7d8896"><span style="font-size:18px;opacity:.4">👁</span> {e(t['eyeoff'])}</div>
+<div class="win" style="left:26px;top:30px;width:250px;height:110px;padding:32px 14px 0">
+ <div class="wt" style="position:absolute;left:0;top:0;width:100%">{e(t['hk'])}</div>
+ <div style="font-size:11px;color:#aab4c0;margin-bottom:12px">{e(t['hkname'])}</div>
+ <div>{key('Ctrl')} + {key('F9')}</div>
 </div>
-<div style="position:absolute;left:26px;top:166px;display:flex;gap:8px"><span class="btn hl" style="padding:6px 12px;font-size:12px">{e(t['goB'])}</span><span class="btn" style="padding:6px 12px;font-size:12px">{e(t['backA'])}</span></div>
-<div style="position:absolute;left:290px;top:30px;font-size:11px;color:#aab4c0">{e(t['hk'])}</div>
-<div style="position:absolute;left:290px;top:50px">{key('Ctrl')} + {key('F8')}</div>
-<div style="position:absolute;left:290px;top:92px;font-size:11px;color:#aab4c0">{e(t['sd'])}</div>
-<div style="position:absolute;left:290px;top:110px;display:grid;grid-template-columns:repeat(4,34px);gap:6px;padding:8px;background:#0b0f14;border-radius:10px">{sd}</div>
-<div class="mono" style="position:absolute;left:290px;top:212px;font-size:12px;color:#9fb3c8">+ {e(t['ws'])}</div>''')
+<div class="arrow" style="left:290px;top:70px">➜</div>
+<div style="position:absolute;left:330px;top:30px;font-size:11px;color:#aab4c0">{e(t['sd'])} · {e(t['sdtxt'])}</div>
+<div style="position:absolute;left:330px;top:52px;display:grid;grid-template-columns:repeat(4,34px);gap:6px;padding:8px;background:#0b0f14;border-radius:10px">{sd}</div>''')
 
 def p7(t):
     return page(f'''
@@ -171,7 +176,7 @@ def p7(t):
 </div>''')
 
 if __name__ == '__main__':
-    ver = sys.argv[1] if len(sys.argv) > 1 else '1.2.1'
+    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0'
     for lang, t in T.items():
         for name, fn in [('paso-1', p1), ('paso-2', p2), ('paso-3', p3), ('paso-4', p4), ('paso-5', p5), ('paso-6', p6), ('paso-7', p7)]:
             open(os.path.join(OUT, f'{lang}-{name}.html'), 'w').write(fn(t))

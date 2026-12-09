@@ -9,6 +9,9 @@
 #include "guide-qt.h"
 
 #include <QDialog>
+#include <QGridLayout>
+#include <QMouseEvent>
+#include <QTimer>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -20,6 +23,7 @@
 #include <QRegularExpression>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <functional>
 #include <vector>
 
 namespace {
@@ -293,4 +297,184 @@ extern "C" void mv_menu_qt_remove_all(void)
 		if (cp && cp->actions().isEmpty())
 			delete cp;
 	}
+}
+
+/* ---------- galeria de efectos ---------- */
+
+namespace {
+
+const int TH_W = 192; /* tira de data/galeria: 24 fotogramas de 192x108 */
+const int TH_H = 108;
+const int TH_FRAMES = 24;
+
+class Tile : public QWidget {
+public:
+	Tile(QWidget *parent, int id, const QString &name, const QString &strip) : QWidget(parent), id_(id)
+	{
+		QVBoxLayout *v = new QVBoxLayout(this);
+		v->setContentsMargins(6, 6, 6, 6);
+		v->setSpacing(4);
+		img_ = new QLabel(this);
+		img_->setFixedSize(TH_W + 4, TH_H + 4);
+		img_->setAlignment(Qt::AlignCenter);
+		name_ = new QLabel(name, this);
+		name_->setAlignment(Qt::AlignCenter);
+		name_->setWordWrap(true);
+		v->addWidget(img_);
+		v->addWidget(name_);
+		QPixmap all(strip);
+		if (!all.isNull()) {
+			int n = all.width() / TH_W;
+			if (n < 1)
+				n = 1;
+			for (int i = 0; i < n && i < TH_FRAMES; i++)
+				frames_.push_back(all.copy(i * TH_W, 0, TH_W, TH_H));
+		}
+		set_frame(0);
+		set_selected(false);
+		setCursor(Qt::PointingHandCursor);
+	}
+	int id() const { return id_; }
+	void set_frame(int f)
+	{
+		if (!frames_.empty())
+			img_->setPixmap(frames_[(size_t)f % frames_.size()]);
+	}
+	void set_selected(bool on)
+	{
+		setStyleSheet(on ? QStringLiteral("QWidget{background:#1d2a3a;border-radius:8px;}"
+						  "QLabel{color:#ffffff;font-weight:bold;background:transparent;}")
+				 : QStringLiteral("QWidget{background:#161c24;border-radius:8px;}"
+						  "QLabel{color:#c9d1da;background:transparent;}"));
+		img_->setStyleSheet(on ? QStringLiteral("QLabel{border:2px solid #4a9be0;border-radius:6px;}")
+				       : QStringLiteral("QLabel{border:2px solid transparent;border-radius:6px;}"));
+	}
+	std::function<void(Tile *)> on_click, on_double;
+
+protected:
+	void mousePressEvent(QMouseEvent *) override
+	{
+		if (on_click)
+			on_click(this);
+	}
+	void mouseDoubleClickEvent(QMouseEvent *) override
+	{
+		if (on_double)
+			on_double(this);
+	}
+
+private:
+	int id_;
+	QLabel *img_, *name_;
+	std::vector<QPixmap> frames_;
+};
+
+class GalleryDialog : public QDialog {
+public:
+	GalleryDialog(QWidget *parent, const mv_gallery_labels *l, const mv_gallery_item *items, int count,
+		      mv_gallery_cb cb, void *data)
+		: QDialog(parent),
+		  cb_(cb),
+		  data_(data)
+	{
+		setAttribute(Qt::WA_DeleteOnClose);
+		setWindowTitle(QString::fromUtf8(l->window_title));
+		setStyleSheet(QStringLiteral("QDialog{background:#11161d;}"));
+		QVBoxLayout *v = new QVBoxLayout(this);
+		QLabel *hint = new QLabel(QString::fromUtf8(l->hint), this);
+		hint->setWordWrap(true);
+		hint->setStyleSheet(QStringLiteral("QLabel{color:#c9d1da;}"));
+		v->addWidget(hint);
+		QGridLayout *g = new QGridLayout();
+		g->setSpacing(8);
+		for (int i = 0; i < count; i++) {
+			Tile *t = new Tile(this, items[i].id, QString::fromUtf8(items[i].name),
+					   items[i].strip ? QString::fromUtf8(items[i].strip) : QString());
+			t->on_click = [this](Tile *x) { select(x); };
+			t->on_double = [this](Tile *x) {
+				select(x);
+				apply();
+			};
+			tiles_.push_back(t);
+			g->addWidget(t, i / 5, i % 5);
+		}
+		v->addLayout(g);
+		status_ = new QLabel(this);
+		status_->setWordWrap(true);
+		status_->setStyleSheet(QStringLiteral("QLabel{color:#4a9be0;font-weight:bold;}"));
+		v->addWidget(status_);
+		QHBoxLayout *b = new QHBoxLayout();
+		QLabel *footer = new QLabel(QString::fromUtf8(l->footer), this);
+		footer->setStyleSheet(QStringLiteral("QLabel{color:#7d8896;}"));
+		b->addWidget(footer);
+		b->addStretch(1);
+		QPushButton *close = new QPushButton(QString::fromUtf8(l->close), this);
+		apply_ = new QPushButton(QString::fromUtf8(l->apply), this);
+		apply_->setDefault(true);
+		b->addWidget(close);
+		b->addWidget(apply_);
+		v->addLayout(b);
+		connect(close, &QPushButton::clicked, this, &QDialog::close);
+		connect(apply_, &QPushButton::clicked, this, [this]() { apply(); });
+		if (!tiles_.empty())
+			select(tiles_[0]);
+		timer_ = new QTimer(this);
+		connect(timer_, &QTimer::timeout, this, [this]() {
+			frame_++;
+			for (Tile *t : tiles_)
+				t->set_frame(frame_);
+		});
+		timer_->start(1000 / 12);
+	}
+
+private:
+	void select(Tile *t)
+	{
+		sel_ = t;
+		for (Tile *x : tiles_)
+			x->set_selected(x == t);
+	}
+	void apply()
+	{
+		if (!sel_ || !cb_)
+			return;
+		const char *msg = cb_(data_, sel_->id());
+		status_->setText(msg ? QString::fromUtf8(msg) : QString());
+	}
+
+	mv_gallery_cb cb_;
+	void *data_;
+	std::vector<Tile *> tiles_;
+	Tile *sel_ = nullptr;
+	QLabel *status_;
+	QPushButton *apply_;
+	QTimer *timer_;
+	int frame_ = 0;
+};
+
+QPointer<GalleryDialog> g_gallery;
+
+} // namespace
+
+extern "C" int mv_gallery_qt_show(int abi, void *parent, const struct mv_gallery_labels *labels,
+				  const struct mv_gallery_item *items, int count, mv_gallery_cb cb, void *data)
+{
+	if (abi != MV_GUIDE_ABI || !labels || !items || count <= 0)
+		return 0;
+	if (g_gallery) {
+		g_gallery->raise();
+		g_gallery->activateWindow();
+		return 1;
+	}
+	g_gallery = new GalleryDialog(static_cast<QWidget *>(parent), labels, items, count, cb, data);
+	g_gallery->show();
+	g_gallery->raise();
+	g_gallery->activateWindow();
+	return 1;
+}
+
+extern "C" void mv_gallery_qt_close(void)
+{
+	if (g_gallery)
+		delete g_gallery.data();
 }

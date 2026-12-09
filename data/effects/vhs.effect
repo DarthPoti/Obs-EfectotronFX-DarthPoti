@@ -1,0 +1,109 @@
+// EfectotronFX by DarthPoti - efecto "VHS"
+// Copyright (C) 2026 DarthPoti
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Escrito desde cero para EfectotronFX. Cinta de video gastada: temblor horizontal, color corrido, ruido y banda de tracking.
+// Comunes: nivel (0..1) mezcla original y efecto; tiempo en s; tam = px.
+// Controles: p0 = desgaste, p1 = temblor, p2 = color
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 tam;
+uniform float nivel;
+uniform float tiempo;
+uniform float p0;
+uniform float p1;
+uniform float p2;
+uniform float p3;
+uniform float3 colA;
+uniform float3 colB;
+
+sampler_state textureSampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state borderSampler {
+	Filter   = Linear;
+	AddressU = Border;
+	AddressV = Border;
+	BorderColor = 00000000;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = v_in.uv;
+	return vert_out;
+}
+
+float hash1(float n)
+{
+	return frac(sin(n * 127.1) * 43758.5453);
+}
+
+float hash2(float2 p)
+{
+	return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+float luma(float3 c)
+{
+	return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+
+float4 PSEfecto(VertData v_in)
+{
+	float2 uv = v_in.uv;
+	float4 orig = image.Sample(textureSampler, uv);
+	float t = tiempo;
+	// temblor: ondulacion lenta + saltos por linea
+	float fila = floor(uv.y * tam.y / 2.0);
+	float onda = sin(uv.y * 9.0 + t * 1.7) * 0.0025 + sin(uv.y * 41.0 - t * 5.3) * 0.0012;
+	float salto = (hash2(float2(fila, floor(t * 24.0))) - 0.5) * 0.0018;
+	float2 p = uv + float2((onda + salto) * p1 * 2.0, 0.0);
+	// banda de tracking que baja despacio
+	float yb = frac(t * 0.11);
+	float banda = saturate(1.0 - abs(uv.y - yb) * 28.0);
+	p.x += banda * 0.02 * p0 * (hash2(float2(fila, t)) - 0.3);
+	// color corrido (croma desplazado a la derecha)
+	float d = (1.5 + 5.0 * p2) / tam.x;
+	float y = luma(image.Sample(textureSampler, p).rgb);
+	float3 cr = image.Sample(textureSampler, p + float2(d, 0.0)).rgb;
+	float3 cl = image.Sample(textureSampler, p - float2(d * 0.5, 0.0)).rgb;
+	float3 croma = (cr + cl) * 0.5 - luma((cr + cl) * 0.5);
+	float3 col = y + croma * (1.0 + 0.6 * p2);
+	col = lerp(col, col * float3(1.05, 0.98, 0.92), p2);
+	// ruido y nieve
+	float n = hash2(uv * tam + frac(t * 7.0) * 113.0);
+	col += (n - 0.5) * 0.18 * p0;
+	col += banda * p0 * 0.35 * step(0.7, n);
+	// lineas de video y suavizado general
+	col *= 1.0 - 0.08 * (0.5 + 0.5 * sin(uv.y * tam.y * 3.14159));
+	col = lerp(col, col * 0.92 + 0.04, p0 * 0.5);
+	float4 fx = float4(saturate(col), image.Sample(textureSampler, p).a);
+	return lerp(orig, fx, nivel);
+}
+
+// OBS mezcla el resultado con alfa premultiplicado (ONE, INVSRCALPHA)
+float4 PSMain(VertData v_in) : TARGET
+{
+	float4 c = PSEfecto(v_in);
+	return float4(c.rgb * c.a, c.a);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSMain(v_in);
+	}
+}

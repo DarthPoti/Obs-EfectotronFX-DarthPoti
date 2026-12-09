@@ -7,7 +7,7 @@
 # Uso: [VERSION=1.2.1] scripts/build-linux.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION=${VERSION:-0.1.0}
+VERSION=${VERSION:-1.0.0}
 OBS_INC=${OBS_INC:-/usr/include/obs}
 OUT="$ROOT/build/linux"
 NAME="EfectotronFX-$VERSION-linux-x86_64"

@@ -19,14 +19,11 @@
 #include <util/platform.h>
 #include <util/threading.h>
 #include <graphics/vec2.h>
+#include <graphics/vec3.h>
 #include <math.h>
 #include <string.h>
 #include "efectotronfx.h"
 #include "easing.h"
-
-const struct efx_effect_def efx_effects[EFX_COUNT] = {
-	[EFX_CRT] = {"effects/crt.effect", "Efecto.CRT", {"CRT.Curvatura", "CRT.Lineas", "CRT.Brillo"}, {45.0, 60.0, 50.0}},
-};
 
 enum efx_cmd {
 	CMD_NONE = 0,
@@ -43,10 +40,12 @@ struct efx {
 	/* graficos (solo hilo grafico) */
 	gs_effect_t *effects[EFX_COUNT];
 	bool failed[EFX_COUNT];
+	gs_texture_t *tex[EFX_COUNT];
+	bool tex_failed[EFX_COUNT];
 
 	/* ajustes (los escribe update; los lee el hilo grafico: valores sueltos) */
 	volatile long effect;
-	volatile float c[3];
+	struct efx_vals vals; /* controles del efecto elegido, ya convertidos */
 	volatile float in_s, out_s, shot_s;
 	volatile long curve;
 	volatile bool start_on;
@@ -81,18 +80,47 @@ static void send_cmd(struct efx *f, long cmd)
 	os_atomic_set_long(&f->cmd, cmd);
 }
 
+static void ctrl_key(char *buf, size_t n, const struct efx_effect_def *d, const struct efx_ctrl *c)
+{
+	snprintf(buf, n, "%s_%s", d->id, c->key);
+}
+
 static void efx_update(void *data, obs_data_t *s)
 {
 	struct efx *f = data;
 	long e = (long)obs_data_get_int(s, "efecto");
 	if (e < 0 || e >= EFX_COUNT)
 		e = EFX_CRT;
-	f->effect = e;
-	for (int i = 0; i < 3; i++) {
-		char key[16];
-		snprintf(key, sizeof(key), "c%d", i + 1);
-		f->c[i] = (float)(obs_data_get_double(s, key) / 100.0);
+	const struct efx_effect_def *d = &efx_effects[e];
+	struct efx_vals v = {{0}};
+	for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++) {
+		const struct efx_ctrl *c = &d->ctrls[i];
+		char key[64];
+		ctrl_key(key, sizeof(key), d, c);
+		if (c->type == EFX_COLORPICK) {
+			uint32_t col = (uint32_t)obs_data_get_int(s, key);
+			float *dst = c->slot == EFX_SLOT_COLA ? v.colA : c->slot == EFX_SLOT_COLB ? v.colB : NULL;
+			if (dst) {
+				dst[0] = (col & 0xFF) / 255.0f;
+				dst[1] = ((col >> 8) & 0xFF) / 255.0f;
+				dst[2] = ((col >> 16) & 0xFF) / 255.0f;
+			}
+			continue;
+		}
+		float val;
+		if (c->type == EFX_SLIDER)
+			val = (float)(obs_data_get_double(s, key) / 100.0);
+		else if (c->type == EFX_BOOL)
+			val = obs_data_get_bool(s, key) ? 1.0f : 0.0f;
+		else
+			val = (float)obs_data_get_int(s, key);
+		if (c->slot >= 0 && c->slot < 4)
+			v.p[c->slot] = val;
 	}
+	if (d->derive)
+		d->derive(s, &v);
+	f->vals = v; /* copia de unos pocos floats: como mucho, un fotograma a medias */
+	f->effect = e;
 	f->in_s = (float)obs_data_get_int(s, "entrada_ms") / 1000.0f;
 	f->out_s = (float)obs_data_get_int(s, "salida_ms") / 1000.0f;
 	f->shot_s = (float)obs_data_get_double(s, "disparo_s");
@@ -167,10 +195,13 @@ static void apply_cmd(struct efx *f, long cmd)
 		f->target = !f->target;
 		f->shot_left = 0.0f;
 		break;
-	case CMD_SHOT:
+	case CMD_SHOT: {
+		/* la duracion es la total: entrada + tiempo activo + salida */
+		float active = f->shot_s - f->in_s - f->out_s;
 		f->target = true;
-		f->shot_left = f->shot_s > 0.05f ? f->shot_s : 0.05f;
+		f->shot_left = active > 0.02f ? active : 0.02f;
 		break;
+	}
 	case CMD_RESTART:
 		f->t = 0.0f;
 		break;
@@ -242,12 +273,14 @@ static void efx_tick(void *data, float seconds)
 static gs_effect_t *get_effect(struct efx *f, long e)
 {
 	if (!f->effects[e] && !f->failed[e]) {
-		char *path = obs_module_file(efx_effects[e].file);
+		char file[64];
+		snprintf(file, sizeof(file), "effects/%s.effect", efx_effects[e].id);
+		char *path = obs_module_file(file);
 		char *errors = NULL;
 		f->effects[e] = path ? gs_effect_create_from_file(path, &errors) : NULL;
 		f->failed[e] = !f->effects[e];
 		if (f->failed[e])
-			blog(LOG_WARNING, "[EfectotronFX] no se pudo cargar %s: %s", efx_effects[e].file,
+			blog(LOG_WARNING, "[EfectotronFX] no se pudo cargar %s: %s", file,
 			     errors ? errors : "archivo no encontrado");
 		bfree(errors);
 		bfree(path);
@@ -260,6 +293,33 @@ static void set_float(gs_effect_t *e, const char *n, float v)
 	gs_eparam_t *p = gs_effect_get_param_by_name(e, n);
 	if (p)
 		gs_effect_set_float(p, v);
+}
+
+static void set_vec3(gs_effect_t *e, const char *n, const float *c)
+{
+	gs_eparam_t *p = gs_effect_get_param_by_name(e, n);
+	if (p) {
+		struct vec3 v;
+		vec3_set(&v, c[0], c[1], c[2]);
+		gs_effect_set_vec3(p, &v);
+	}
+}
+
+/* textura extra del efecto (marco del holograma). gs_texture_create_from_file
+ * y no gs_image_file: la estructura de gs_image_file cambio en OBS 33. */
+static gs_texture_t *get_texture(struct efx *f, long e)
+{
+	if (!efx_effects[e].texture)
+		return NULL;
+	if (!f->tex[e] && !f->tex_failed[e]) {
+		char *path = obs_module_file(efx_effects[e].texture);
+		f->tex[e] = path ? gs_texture_create_from_file(path) : NULL;
+		f->tex_failed[e] = !f->tex[e];
+		if (f->tex_failed[e])
+			blog(LOG_WARNING, "[EfectotronFX] no se pudo cargar %s", efx_effects[e].texture);
+		bfree(path);
+	}
+	return f->tex[e];
 }
 
 static void efx_render(void *data, gs_effect_t *unused)
@@ -285,10 +345,26 @@ static void efx_render(void *data, gs_effect_t *unused)
 		gs_effect_set_vec2(p, &size);
 	set_float(e, "nivel", level);
 	set_float(e, "tiempo", f->time);
-	set_float(e, "c1", f->c[0]);
-	set_float(e, "c2", f->c[1]);
-	set_float(e, "c3", f->c[2]);
+	struct efx_vals v = f->vals;
+	set_float(e, "p0", v.p[0]);
+	set_float(e, "p1", v.p[1]);
+	set_float(e, "p2", v.p[2]);
+	set_float(e, "p3", v.p[3]);
+	set_vec3(e, "colA", v.colA);
+	set_vec3(e, "colB", v.colB);
+	gs_eparam_t *mp = gs_effect_get_param_by_name(e, "marco");
+	if (mp)
+		gs_effect_set_texture(mp, get_texture(f, idx));
+	/* los shaders devuelven alfa premultiplicado: asi lo semitransparente
+	 * (holograma, bordes del CRT) se mezcla bien con lo que hay detras */
+	gs_blend_state_push();
+	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+	/* los efectos estan pensados con los colores tal cual se ven (sRGB),
+	 * como en la vista previa de diseno: sin conversion a luz lineal */
+	const bool prev_linear = gs_set_linear_srgb(false);
 	obs_source_process_filter_end(f->ctx, e, cx, cy);
+	gs_set_linear_srgb(prev_linear);
+	gs_blend_state_pop();
 }
 
 /* ---------- ciclo de vida ---------- */
@@ -318,8 +394,10 @@ static void efx_destroy(void *data)
 	signal_handler_disconnect(obs_source_get_signal_handler(f->ctx), "enable", enable_cb, f);
 	unregister_hotkeys(f);
 	obs_enter_graphics();
-	for (int i = 0; i < EFX_COUNT; i++)
+	for (int i = 0; i < EFX_COUNT; i++) {
 		gs_effect_destroy(f->effects[i]);
+		gs_texture_destroy(f->tex[i]);
+	}
 	obs_leave_graphics();
 	bfree(f);
 }
@@ -333,10 +411,19 @@ static void efx_filter_remove(void *data, obs_source_t *parent)
 static void efx_defaults(obs_data_t *s)
 {
 	obs_data_set_default_int(s, "efecto", EFX_CRT);
-	for (int i = 0; i < 3; i++) {
-		char key[16];
-		snprintf(key, sizeof(key), "c%d", i + 1);
-		obs_data_set_default_double(s, key, efx_effects[EFX_CRT].c_def[i]);
+	for (int e = 0; e < EFX_COUNT; e++) {
+		const struct efx_effect_def *d = &efx_effects[e];
+		for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++) {
+			const struct efx_ctrl *c = &d->ctrls[i];
+			char key[64];
+			ctrl_key(key, sizeof(key), d, c);
+			if (c->type == EFX_SLIDER)
+				obs_data_set_default_double(s, key, c->def);
+			else if (c->type == EFX_BOOL)
+				obs_data_set_default_bool(s, key, c->def != 0.0);
+			else
+				obs_data_set_default_int(s, key, (long long)(uint32_t)c->def);
+		}
 	}
 	obs_data_set_default_int(s, "entrada_ms", 400);
 	obs_data_set_default_int(s, "salida_ms", 400);
@@ -351,19 +438,65 @@ static void efx_defaults(obs_data_t *s)
 static bool effect_changed(obs_properties_t *props, obs_property_t *p, obs_data_t *s)
 {
 	(void)p;
-	long e = (long)obs_data_get_int(s, "efecto");
-	if (e < 0 || e >= EFX_COUNT)
-		e = EFX_CRT;
-	for (int i = 0; i < 3; i++) {
-		char key[16];
-		snprintf(key, sizeof(key), "c%d", i + 1);
-		obs_property_t *c = obs_properties_get(props, key);
-		const char *k = efx_effects[e].c_keys[i];
-		obs_property_set_visible(c, k != NULL);
-		if (k)
-			obs_property_set_description(c, obs_module_text(k));
+	long sel = (long)obs_data_get_int(s, "efecto");
+	if (sel < 0 || sel >= EFX_COUNT)
+		sel = EFX_CRT;
+	/* miniatura del efecto elegido */
+	obs_property_t *pv = obs_properties_get(props, "vista_previa");
+	if (pv) {
+		char rel[64];
+		snprintf(rel, sizeof(rel), "galeria/%s.png", efx_effects[sel].id);
+		char *url = efectotronfx_file_url(rel);
+		struct dstr h = {0};
+		if (url)
+			dstr_printf(&h, "<img src=\"%s\" width=\"240\" height=\"135\">", url);
+		obs_property_set_description(pv, h.array ? h.array : "");
+		obs_property_set_visible(pv, url != NULL);
+		dstr_free(&h);
+		bfree(url);
+	}
+	for (int e = 0; e < EFX_COUNT; e++) {
+		const struct efx_effect_def *d = &efx_effects[e];
+		char g[64];
+		snprintf(g, sizeof(g), "g_%s", d->id);
+		obs_property_set_visible(obs_properties_get(props, g), e == sel);
+		/* controles que dependen de otro (p. ej. color propio del holograma) */
+		for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++) {
+			const struct efx_ctrl *c = &d->ctrls[i];
+			if (!c->visible_if)
+				continue;
+			char key[64], dep[64];
+			ctrl_key(key, sizeof(key), d, c);
+			snprintf(dep, sizeof(dep), "%s_%s", d->id, c->visible_if);
+			obs_property_set_visible(obs_properties_get(props, key),
+						 obs_data_get_int(s, dep) == c->visible_val);
+		}
 	}
 	return true;
+}
+
+static void add_ctrl(obs_properties_t *g, const struct efx_effect_def *d, const struct efx_ctrl *c)
+{
+	char key[64];
+	ctrl_key(key, sizeof(key), d, c);
+	obs_property_t *p = NULL;
+	switch (c->type) {
+	case EFX_SLIDER:
+		p = obs_properties_add_float_slider(g, key, obs_module_text(c->text), 0.0, 100.0, 1.0);
+		break;
+	case EFX_BOOL:
+		p = obs_properties_add_bool(g, key, obs_module_text(c->text));
+		break;
+	case EFX_COLORPICK:
+		p = obs_properties_add_color(g, key, obs_module_text(c->text));
+		break;
+	default:
+		p = obs_properties_add_list(g, key, obs_module_text(c->text), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+		for (int o = 0; o < EFX_MAX_OPTS && c->opts[o]; o++)
+			obs_property_list_add_int(p, obs_module_text(c->opts[o]), o);
+		obs_property_set_modified_callback(p, effect_changed);
+	}
+	(void)p;
 }
 
 #define BTN(fn, CMD)                                                       \
@@ -388,14 +521,17 @@ static obs_properties_t *efx_properties(void *data)
 	for (int i = 0; i < EFX_COUNT; i++)
 		obs_property_list_add_int(list, obs_module_text(efx_effects[i].name_key), i);
 	obs_property_set_modified_callback(list, effect_changed);
+	obs_properties_add_text(props, "vista_previa", "", OBS_TEXT_INFO);
 
-	obs_properties_t *aj = obs_properties_create();
-	for (int i = 0; i < 3; i++) {
-		char key[16];
-		snprintf(key, sizeof(key), "c%d", i + 1);
-		obs_properties_add_float_slider(aj, key, key, 0.0, 100.0, 1.0);
+	for (int e = 0; e < EFX_COUNT; e++) {
+		const struct efx_effect_def *d = &efx_effects[e];
+		obs_properties_t *g = obs_properties_create();
+		for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++)
+			add_ctrl(g, d, &d->ctrls[i]);
+		char gid[64];
+		snprintf(gid, sizeof(gid), "g_%s", d->id);
+		obs_properties_add_group(props, gid, obs_module_text("Grupo.Ajustes"), OBS_GROUP_NORMAL, g);
 	}
-	obs_properties_add_group(props, "g_ajustes", obs_module_text("Grupo.Ajustes"), OBS_GROUP_NORMAL, aj);
 
 	obs_properties_t *ac = obs_properties_create();
 	obs_properties_add_bool(ac, "inicio_activo", obs_module_text("InicioActivo"));

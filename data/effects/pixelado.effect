@@ -1,0 +1,105 @@
+// EfectotronFX by DarthPoti - efecto "Pixelado"
+// Copyright (C) 2026 DarthPoti
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Escrito desde cero para EfectotronFX. Mosaico de pixeles cuadrados o hexagonales.
+// Comunes: nivel (0..1) mezcla original y efecto; tiempo en s; tam = px.
+// Controles: p0 = tamano del pixel, p1 = forma (0 cuadrado, 1 hexagono)
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 tam;
+uniform float nivel;
+uniform float tiempo;
+uniform float p0;
+uniform float p1;
+uniform float p2;
+uniform float p3;
+uniform float3 colA;
+uniform float3 colB;
+
+sampler_state textureSampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state borderSampler {
+	Filter   = Linear;
+	AddressU = Border;
+	AddressV = Border;
+	BorderColor = 00000000;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = v_in.uv;
+	return vert_out;
+}
+
+float hash1(float n)
+{
+	return frac(sin(n * 127.1) * 43758.5453);
+}
+
+float hash2(float2 p)
+{
+	return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+float luma(float3 c)
+{
+	return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+
+float2 hexcentro(float2 q, float s)
+{
+	// rejilla hexagonal (filas desplazadas): centro de la celda mas cercana
+	float2 r = float2(1.0, 1.7320508) * s;
+	float2 h = r * 0.5;
+	float2 a = (floor(q / r) + 0.5) * r;
+	float2 b = (floor((q - h) / r) + 0.5) * r + h;
+	float2 da = q - a;
+	float2 dbb = q - b;
+	return dot(da, da) < dot(dbb, dbb) ? a : b;
+}
+
+float4 PSEfecto(VertData v_in)
+{
+	float2 uv = v_in.uv;
+	float4 orig = image.Sample(textureSampler, uv);
+	float s = (4.0 + 60.0 * p0 * p0) * (tam.y / 1080.0);
+	// el mosaico crece con la transicion (de nitido a pixelado)
+	s = max(1.0, lerp(1.0, s, nivel));
+	float2 q = uv * tam;
+	float2 c;
+	if (p1 > 0.5)
+		c = hexcentro(q, s);
+	else
+		c = (floor(q / s) + 0.5) * s;
+	float4 fx = image.Sample(textureSampler, c / tam);
+	return lerp(orig, fx, saturate(nivel * 4.0));
+}
+
+// OBS mezcla el resultado con alfa premultiplicado (ONE, INVSRCALPHA)
+float4 PSMain(VertData v_in) : TARGET
+{
+	float4 c = PSEfecto(v_in);
+	return float4(c.rgb * c.a, c.a);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSMain(v_in);
+	}
+}

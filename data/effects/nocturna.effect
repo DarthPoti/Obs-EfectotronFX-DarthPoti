@@ -1,0 +1,95 @@
+// EfectotronFX by DarthPoti - efecto "Vision nocturna"
+// Copyright (C) 2026 DarthPoti
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Escrito desde cero para EfectotronFX. Gafas de vision nocturna: verde fosforo, grano y vineta circular.
+// Comunes: nivel (0..1) mezcla original y efecto; tiempo en s; tam = px.
+// Controles: p0 = verde (intensidad), p1 = grano, p2 = vineta
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 tam;
+uniform float nivel;
+uniform float tiempo;
+uniform float p0;
+uniform float p1;
+uniform float p2;
+uniform float p3;
+uniform float3 colA;
+uniform float3 colB;
+
+sampler_state textureSampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state borderSampler {
+	Filter   = Linear;
+	AddressU = Border;
+	AddressV = Border;
+	BorderColor = 00000000;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = v_in.uv;
+	return vert_out;
+}
+
+float hash1(float n)
+{
+	return frac(sin(n * 127.1) * 43758.5453);
+}
+
+float hash2(float2 p)
+{
+	return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+float luma(float3 c)
+{
+	return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+
+float4 PSEfecto(VertData v_in)
+{
+	float2 uv = v_in.uv;
+	float4 orig = image.Sample(textureSampler, uv);
+	float l = luma(orig.rgb);
+	l = saturate(pow(l, 0.75) * 1.35 + 0.04);
+	float3 verde = float3(0.18, 1.0, 0.32);
+	float3 col = lerp(float3(l, l, l), l * verde, 0.4 + 0.6 * p0);
+	float n = hash2(floor(uv * tam / 1.5) + frac(tiempo * 23.0) * 71.0);
+	col += (n - 0.5) * 0.35 * p1 * verde;
+	col *= 1.0 - 0.06 * (0.5 + 0.5 * sin(uv.y * tam.y * 1.5 + tiempo * 40.0));
+	float2 d = (uv - 0.5) * float2(tam.x / tam.y, 1.0);
+	float vin = 1.0 - smoothstep(0.35, 0.35 + 0.6 * (1.0 - p2) + 0.05, length(d) * (0.6 + 0.9 * p2));
+	col *= lerp(1.0, vin, 0.4 + 0.6 * p2);
+	col *= 1.0 + 0.03 * sin(tiempo * 31.0);
+	float4 fx = float4(saturate(col), orig.a);
+	return lerp(orig, fx, nivel);
+}
+
+// OBS mezcla el resultado con alfa premultiplicado (ONE, INVSRCALPHA)
+float4 PSMain(VertData v_in) : TARGET
+{
+	float4 c = PSEfecto(v_in);
+	return float4(c.rgb * c.a, c.a);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSMain(v_in);
+	}
+}

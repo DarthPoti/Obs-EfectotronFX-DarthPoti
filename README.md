@@ -1,4 +1,4 @@
-<!-- EfectotronFX by DarthPoti -->
+<p align="center"><img src="assets/efectotronfx-portada-fondo-oscuro-1280x640.png" alt="EfectotronFX by DarthPoti" width="720"></p>
 # EfectotronFX by DarthPoti
 
 **Efectos visuales para OBS Studio que entran y salen con suavidad.** CRT retro, glitch, VHS, holograma, visión nocturna... en cualquier fuente (cámara, juego o la escena entera), con pocos controles fáciles y lanzados con un atajo, un botón del Stream Deck o al cambiar de escena.

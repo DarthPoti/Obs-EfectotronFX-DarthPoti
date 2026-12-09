@@ -22,7 +22,7 @@
 #include "version.h"
 #include "galeria.h"
 
-#define GUIDE_STEPS 7
+#define GUIDE_STEPS 8
 #define GUIDE_URL "https://github.com/DarthPoti/Obs-EfectotronFX-DarthPoti#uso-r%C3%A1pido"
 
 static volatile bool guide_open = false;

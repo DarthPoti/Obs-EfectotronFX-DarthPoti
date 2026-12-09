@@ -12,8 +12,10 @@
 #include <stdarg.h>
 #include <math.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 static int warnings = 0;
+static int moments_seen = 0, captures_seen = 0;
 static void log_handler(int lvl, const char *fmt, va_list args, void *p)
 {
 	char buf[4096];
@@ -24,6 +26,10 @@ static void log_handler(int lvl, const char *fmt, va_list args, void *p)
 		printf("AVISO: %s\n", buf);
 	} else if (strstr(buf, "EfectotronFX")) {
 		printf("%s\n", buf);
+		if (strstr(buf, "momento "))
+			moments_seen++;
+		if (strstr(buf, "referencia capturada"))
+			captures_seen++;
 	}
 }
 
@@ -41,6 +47,12 @@ static void *ts_create(obs_data_t *s, obs_source_t *src)
 	return t;
 }
 static void ts_destroy(void *d) { bfree(d); }
+static void ts_update(void *d, obs_data_t *s)
+{
+	struct tsrc *t = d;
+	t->split = obs_data_get_bool(s, "split");
+	t->color = (uint32_t)obs_data_get_int(s, "color");
+}
 static uint32_t ts_w(void *d) { return ((struct tsrc *)d)->w; }
 static uint32_t ts_h(void *d) { return ((struct tsrc *)d)->h; }
 static void rect(gs_effect_t *solid, uint32_t argb, float x, float y, float w, float h)
@@ -68,7 +80,7 @@ static void ts_render(void *d, gs_effect_t *e)
 }
 static struct obs_source_info ts_info = {
 	.id = "prueba_color", .type = OBS_SOURCE_TYPE_INPUT, .output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW,
-	.get_name = ts_name, .create = ts_create, .destroy = ts_destroy,
+	.get_name = ts_name, .create = ts_create, .destroy = ts_destroy, .update = ts_update,
 	.get_width = ts_w, .get_height = ts_h, .video_render = ts_render,
 };
 
@@ -196,7 +208,9 @@ int main(int argc, char **argv)
 	base_set_log_handler(log_handler, NULL);
 	if (argc > 3)
 		shots_dir = argv[3];
-	if (!obs_startup("es-ES", NULL, NULL)) { printf("obs_startup fallo\n"); return 1; }
+	char cfg[256];
+	snprintf(cfg, sizeof(cfg), "/tmp/efx-prueba-%d", (int)getpid());
+	if (!obs_startup("es-ES", cfg, NULL)) { printf("obs_startup fallo\n"); return 1; }
 	struct obs_video_info ovi = {0};
 	ovi.graphics_module = "libobs-opengl";
 	ovi.fps_num = 30; ovi.fps_den = 1;
@@ -208,6 +222,8 @@ int main(int argc, char **argv)
 	ovi.scale_type = OBS_SCALE_BICUBIC;
 	int vr = obs_reset_video(&ovi);
 	if (vr != OBS_VIDEO_SUCCESS) { printf("obs_reset_video fallo (%d)\n", vr); return 1; }
+	struct obs_audio_info ai = {48000, SPEAKERS_STEREO};
+	obs_reset_audio(&ai); /* sin audio, la fuente multimedia de los clips se cae */
 	obs_register_source(&ts_info);
 
 	obs_module_t *mod = NULL;
@@ -227,7 +243,10 @@ int main(int argc, char **argv)
 	CHECK(corner_red() > 240, "sin filtro la esquina es roja (%d)", corner_red());
 
 	/* ---- 1) filtro nuevo: activo desde el principio ---- */
-	obs_source_t *f = obs_source_create("efectotronfx_filter", "EfectotronFX", NULL, NULL);
+	obs_data_t *fs = obs_data_create();
+	obs_data_set_int(fs, "efecto", 0); /* CRT (de serie viene "Ninguno") */
+	obs_source_t *f = obs_source_create("efectotronfx_filter", "EfectotronFX", fs, NULL);
+	obs_data_release(fs);
 	obs_source_filter_add(fondo, f);
 	os_sleep_ms(500);
 	grab(scene_src);
@@ -379,6 +398,147 @@ int main(int argc, char **argv)
 		obs_source_release(base);
 		obs_source_release(detras);
 		obs_scene_release(sc2);
+	}
+
+
+	/* ---- 9) combo: CRT + termica cambia el centro respecto a CRT solo ---- */
+	{
+		int r0, g0, b0, r1, g1, b1;
+		obs_set_output_source(0, scene_src);
+		upd_bool(f, "solo_en_directo", false);
+		click(f, "probar_on");
+		os_sleep_ms(600);
+		grab(scene_src);
+		px(480, 540, &r0, &g0, &b0);
+		obs_data_t *s = obs_data_create();
+		obs_data_set_int(s, "efecto_2", 8); /* termica */
+		obs_source_update(f, s);
+		obs_data_release(s);
+		os_sleep_ms(300);
+		grab(scene_src);
+		save_shot("9-combo-crt-termica");
+		px(480, 540, &r1, &g1, &b1);
+		int d = abs(r1 - r0) + abs(g1 - g0) + abs(b1 - b0);
+		CHECK(d > 40 && corner_red() < 20 && warnings == 0,
+		      "combo CRT + térmica: se aplican los dos (cambio %d, esquina %d)", d, corner_red());
+		s = obs_data_create();
+		obs_data_set_int(s, "efecto_2", -1);
+		obs_data_set_int(s, "efecto", -1); /* Ninguno */
+		obs_source_update(f, s);
+		obs_data_release(s);
+		os_sleep_ms(300);
+		grab(scene_src);
+		CHECK(corner_red() > 240, "efecto fijo «Ninguno»: imagen normal (%d)", corner_red());
+	}
+
+	/* ---- 10) asistente + momento: captura una referencia y el momento salta ---- */
+	{
+		obs_data_t *s = obs_data_create();
+		obs_data_set_bool(s, "cap_ver", true);
+		obs_data_set_string(s, "juego", "otro"); /* que no salte mientras se captura */
+		obs_data_set_string(s, "cap_perfil", "");
+		obs_data_set_string(s, "cap_nombre", "Juego de prueba");
+		obs_data_set_int(s, "cap_momento", 1); /* ronda ganada */
+		obs_data_set_double(s, "cap_x", 40.0);
+		obs_data_set_double(s, "cap_y", 40.0);
+		obs_data_set_double(s, "cap_w", 20.0);
+		obs_data_set_double(s, "cap_h", 20.0);
+		obs_data_set_int(s, "m_ronda_ganada_ef1", 0); /* CRT */
+		obs_data_set_double(s, "m_ronda_ganada_dur", 2.0);
+		obs_data_set_double(s, "m_espera", 1.0);
+		obs_source_update(f, s);
+		obs_data_release(s);
+		os_sleep_ms(800);
+		click(f, "cap_capturar");
+		CHECK(captures_seen == 1, "asistente: referencia capturada (%d)", captures_seen);
+		obs_data_t *fsets = obs_source_get_settings(f);
+		const char *pid = obs_data_get_string(fsets, "cap_perfil");
+		CHECK(!strcmp(pid, "juego-de-prueba"), "asistente: perfil creado (%s)", pid);
+		obs_data_release(fsets);
+		upd_bool(f, "cap_ver", false);
+		/* sin el dibujo: no salta */
+		obs_data_t *cs = obs_data_create();
+		obs_data_set_bool(cs, "split", false);
+		obs_data_set_int(cs, "color", 0xFF808080);
+		obs_source_update(fondo, cs);
+		obs_data_release(cs);
+		s = obs_data_create();
+		obs_data_set_string(s, "juego", "juego-de-prueba");
+		obs_source_update(f, s);
+		obs_data_release(s);
+		os_sleep_ms(1500);
+		int before = moments_seen;
+		CHECK(before == 0, "momento: con la imagen lisa no salta (%d)", before);
+		/* vuelve el dibujo: salta y se ve el efecto del momento */
+		cs = obs_data_create();
+		obs_data_set_bool(cs, "split", true);
+		obs_source_update(fondo, cs);
+		obs_data_release(cs);
+		int seen_fx = 0;
+		for (int i = 0; i < 30 && !seen_fx; i++) {
+			os_sleep_ms(100);
+			grab(scene_src);
+			seen_fx = moments_seen > 0 && corner_red() < 20;
+		}
+		save_shot("10-momento");
+		CHECK(moments_seen == 1 && seen_fx, "momento: salta una vez y se ve su efecto (%d)", moments_seen);
+		os_sleep_ms(3500);
+		grab(scene_src);
+		CHECK(moments_seen == 1 && corner_red() > 240,
+		      "momento: el efecto se va solo y no se repite mientras sigue en pantalla (%d, %d)", moments_seen,
+		      corner_red());
+		/* exportar e importar */
+		char path[300];
+		snprintf(path, sizeof(path), "%s/exportado.json", cfg);
+		s = obs_data_create();
+		obs_data_set_string(s, "exp_perfil", "juego-de-prueba");
+		obs_data_set_string(s, "exp_ruta", path);
+		obs_data_set_string(s, "imp_ruta", path);
+		obs_source_update(f, s);
+		obs_data_release(s);
+		click(f, "exp_boton");
+		CHECK(os_file_exists(path), "exportar: archivo creado");
+		click(f, "imp_boton");
+		obs_properties_t *props = obs_source_properties(f);
+		obs_property_t *jl = obs_properties_get(props, "juego");
+		size_t nj = jl ? obs_property_list_item_count(jl) : 0;
+		obs_properties_destroy(props);
+		CHECK(nj >= 3, "importar: el perfil está en la lista de juegos (%zu opciones)", nj);
+		upd_bool(f, "momentos", false);
+	}
+
+	/* ---- 11) (local) clips de un juego: EFX_CLIPS="a.mp4:b.mp4" ---- */
+	if (getenv("EFX_CLIPS")) {
+		obs_module_t *fm = NULL;
+		if (obs_open_module(&fm, "/usr/lib/x86_64-linux-gnu/obs-plugins/obs-ffmpeg.so",
+				    "/usr/share/obs/obs-plugins/obs-ffmpeg") == MODULE_SUCCESS)
+			obs_init_module(fm);
+		char *list = strdup(getenv("EFX_CLIPS"));
+		for (char *clip = strtok(list, ":"); clip; clip = strtok(NULL, ":")) {
+			obs_scene_t *sc = obs_scene_create("Clip");
+			obs_source_t *sc_src = obs_scene_get_source(sc);
+			obs_data_t *ms = obs_data_create();
+			obs_data_set_string(ms, "local_file", clip);
+			obs_data_set_bool(ms, "is_local_file", true);
+			obs_source_t *media = obs_source_create("ffmpeg_source", "Juego", ms, NULL);
+			obs_data_release(ms);
+			obs_scene_add(sc, media);
+			obs_data_t *es = obs_data_create();
+			obs_source_t *ef = obs_source_create("efectotronfx_filter", "Momentos", es, NULL);
+			obs_data_release(es);
+			obs_source_filter_add(media, ef);
+			obs_set_output_source(0, sc_src);
+			int m0 = moments_seen;
+			printf("--- clip %s\n", clip);
+			os_sleep_ms(23000);
+			printf("--- momentos en el clip: %d\n", moments_seen - m0);
+			obs_set_output_source(0, NULL);
+			obs_source_filter_remove(media, ef);
+			obs_source_release(ef);
+			obs_source_release(media);
+			obs_scene_release(sc);
+		}
+		free(list);
 	}
 
 	/* ---- 7) quitar el filtro y cerrar sin colgarse ---- */

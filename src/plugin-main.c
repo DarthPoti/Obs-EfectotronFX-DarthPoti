@@ -14,6 +14,7 @@
 #include "updater.h"
 #include "guide.h"
 #include "efectotronfx.h"
+#include "momentos.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -106,6 +107,7 @@ void efectotronfx_add_info(obs_properties_t *props, const char *name, const char
 bool obs_module_load(void)
 {
 	pin_module();
+	efx_profiles_load();
 	obs_register_source(&efectotronfx_filter_info);
 	blog(LOG_INFO, "[EfectotronFX] by DarthPoti, version %s cargado", EFECTOTRONFX_VERSION);
 	return true;
@@ -121,4 +123,5 @@ void obs_module_unload(void)
 {
 	efectotronfx_guide_shutdown();
 	efectotronfx_updater_shutdown();
+	efx_profiles_free();
 }

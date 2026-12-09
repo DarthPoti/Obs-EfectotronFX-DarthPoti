@@ -7,7 +7,8 @@ BG, PANEL, PANEL2, RED, BLUE, LIGHT, GREY = '#11161d', '#1a212b', '#232c38', '#c
 T = {
  'es': dict(
   tag='Efectos visuales por GPU que entran y salen con suavidad', b1='10 efectos', b2='Stream Deck', b3='Gratis', b4='Win · Mac · Linux',
-  news='NOVEDADES', n1='10 efectos: CRT, VHS, glitch, holograma...', n2='Disparo, atajos y Stream Deck', n3='Galería con miniaturas animadas',
+  news='NOVEDADES', n1='Efectos al ganar o perder rondas', n2='Perfil de Valorant y crea los tuyos', n3='Combos de hasta 3 efectos y favoritos',
+  mom='Momentos del juego', vig='Fuente que vigila', jue='Juego', auto='Automático', m1='Ronda ganada', m2='Ronda perdida', m3='Victoria', m4='Derrota', fx1='Filtros de color', fx2='Viñeta', fx3='Holograma', fx4='VHS', vic='VICTORIA', momtxt='Solo mira la imagen',
   srcs='Fuentes', cam='Cámara', ovl='Overlay', game='Juego', filt='Filtros', props='Propiedades', hide='Ocultar',
   vfilt='Filtros de efectos', f1='Corrección de color', f2='Recortar/Rellenar', f3='Máscara de imagen',
   efecto='Efecto', holo='Holograma gama Tron', c1='Parpadeo', c2='Líneas de barrido', c3='Marco HUD', gal='O elígelo en Herramientas › CodePoti › EfectotronFX › Galería',
@@ -18,7 +19,8 @@ T = {
  ),
  'en': dict(
   tag='GPU visual effects that fade in and out smoothly', b1='10 effects', b2='Stream Deck', b3='Free', b4='Win · Mac · Linux',
-  news="WHAT'S NEW", n1='10 effects: CRT, VHS, glitch, hologram...', n2='Shot, hotkeys and Stream Deck', n3='Gallery with animated previews',
+  news="WHAT'S NEW", n1='Effects when you win or lose rounds', n2='Valorant profile, and make your own', n3='Combos of up to 3 effects and favorites',
+  mom='Game moments', vig='Source to watch', jue='Game', auto='Automatic', m1='Round won', m2='Round lost', m3='Victory', m4='Defeat', fx1='Color filters', fx2='Vignette', fx3='Hologram', fx4='VHS', vic='VICTORY', momtxt='It only looks at the image',
   srcs='Sources', cam='Camera', ovl='Overlay', game='Game', filt='Filters', props='Properties', hide='Hide',
   vfilt='Effect filters', f1='Color Correction', f2='Crop/Pad', f3='Image Mask',
   efecto='Effect', holo='Tron hologram', c1='Flicker', c2='Scanlines', c3='HUD frame', gal='Or pick it in Tools › CodePoti › EfectotronFX › Gallery',
@@ -166,6 +168,22 @@ def p6(t):
 <div style="position:absolute;left:330px;top:18px;width:210px;font-size:11px;line-height:14px;color:#aab4c0">{e(t['sd'])}<br>{e(t['sdtxt'])}</div>
 <div style="position:absolute;left:330px;top:58px;display:grid;grid-template-columns:repeat(4,34px);gap:6px;padding:8px;background:#0b0f14;border-radius:10px">{sd}</div>''')
 
+def pmom(t):
+    rows=''.join(f'<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:11px">{chk(True)}<span style="width:92px">{e(m)}</span>{combo(fx, 108)}</div>' for m,fx in ((t['m1'],t['fx1']),(t['m2'],t['fx2']),(t['m3'],t['fx3']),(t['m4'],t['fx4'])))
+    return page(f'''
+<div class="win" style="left:18px;top:14px;width:316px;height:232px">
+ <div class="wt">🎮 {e(t['mom'])}</div>
+ <div style="padding:6px 12px">
+  {row(t['vig'], combo(t['game'], 120))}
+  <div class="hl" style="display:inline-block">{row(t['jue'], combo(t['auto'], 120))}</div>
+  {rows}
+ </div>
+</div>
+<div class="arrow" style="left:344px;top:100px">➜</div>
+<div style="position:absolute;left:384px;top:62px;width:160px;height:92px;border-radius:6px;background:linear-gradient(135deg,#0f3a3a,#123f4a);border:1px solid #2e6f6f;display:flex;align-items:center;justify-content:center;box-shadow:0 0 24px #2fd6c066">
+ <span class="osw" style="font-size:30px;font-weight:bold;color:#3ff0c8;letter-spacing:1px">{e(t['vic'])}</span></div>
+<div style="position:absolute;left:384px;top:166px;width:160px;text-align:center;font-size:11px;color:#9fb3c8">✦ {e(t['momtxt'])}</div>''')
+
 def p7(t):
     return page(f'''
 <div style="position:absolute;left:62px;top:50px;width:150px;height:150px;border-radius:50%;border:6px solid {BLUE};display:flex;align-items:center;justify-content:center;box-shadow:0 0 30px {BLUE}66"><span style="font-size:84px;line-height:1">✓</span></div>
@@ -178,7 +196,7 @@ def p7(t):
 if __name__ == '__main__':
     ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0'
     for lang, t in T.items():
-        for name, fn in [('paso-1', p1), ('paso-2', p2), ('paso-3', p3), ('paso-4', p4), ('paso-5', p5), ('paso-6', p6), ('paso-7', p7)]:
+        for name, fn in [('paso-1', p1), ('paso-2', p2), ('paso-3', p3), ('paso-4', p4), ('paso-5', p5), ('paso-6', p6), ('paso-7', pmom), ('paso-8', p7)]:
             open(os.path.join(OUT, f'{lang}-{name}.html'), 'w').write(fn(t))
         open(os.path.join(OUT, f'{lang}-novedades.html'), 'w').write(news(t, ver))
     print('ok')

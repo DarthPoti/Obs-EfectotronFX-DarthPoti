@@ -14,7 +14,7 @@ T = {
   ini='Activo al abrir OBS', live='Solo mientras esté en directo', ent='Entrada', sal='Salida', disp='Disparo',
   shot='⚡ Disparo', on='▶ Activar', off='■ Desactivar', t_in='entra', t_on='activo', t_out='sale',
   hk='Atajo', sd='Stream Deck', sdtxt='acción «Tecla de acceso rápido»', hkname='EfectotronFX (Cámara): disparo',
-  done='¡LISTO!', more='Pon efectos en varias fuentes y combínalos',
+  done='¡LISTO!', more='Pon un efecto distinto en cada fuente',
  ),
  'en': dict(
   tag='GPU visual effects that fade in and out smoothly', b1='10 effects', b2='Stream Deck', b3='Free', b4='Win · Mac · Linux',
@@ -25,7 +25,7 @@ T = {
   ini='Active when OBS starts', live='Only while it is live', ent='Fade in', sal='Fade out', disp='Shot',
   shot='⚡ Shot', on='▶ Turn on', off='■ Turn off', t_in='in', t_on='active', t_out='out',
   hk='Hotkey', sd='Stream Deck', sdtxt='“Hotkey” action', hkname='EfectotronFX (Camera): shot',
-  done='ALL SET!', more='Put effects on several sources and combine them',
+  done='ALL SET!', more='Put a different effect on each source',
  ),
 }
 
@@ -163,8 +163,8 @@ def p6(t):
  <div>{key('Ctrl')} + {key('F9')}</div>
 </div>
 <div class="arrow" style="left:290px;top:70px">➜</div>
-<div style="position:absolute;left:330px;top:30px;font-size:11px;color:#aab4c0">{e(t['sd'])} · {e(t['sdtxt'])}</div>
-<div style="position:absolute;left:330px;top:52px;display:grid;grid-template-columns:repeat(4,34px);gap:6px;padding:8px;background:#0b0f14;border-radius:10px">{sd}</div>''')
+<div style="position:absolute;left:330px;top:18px;width:210px;font-size:11px;line-height:14px;color:#aab4c0">{e(t['sd'])}<br>{e(t['sdtxt'])}</div>
+<div style="position:absolute;left:330px;top:58px;display:grid;grid-template-columns:repeat(4,34px);gap:6px;padding:8px;background:#0b0f14;border-radius:10px">{sd}</div>''')
 
 def p7(t):
     return page(f'''

@@ -968,7 +968,7 @@ static void efx_defaults(obs_data_t *s)
 	obs_data_set_default_bool(s, "inicio_activo", true);
 	obs_data_set_default_bool(s, "solo_en_directo", false);
 
-	obs_data_set_default_bool(s, "momentos", true);
+	obs_data_set_default_bool(s, "momentos", false); /* se activa con su casilla */
 	obs_data_set_default_string(s, "vigilar", "");
 	obs_data_set_default_string(s, "juego", "auto");
 	obs_data_set_default_double(s, "m_espera", 4.0);

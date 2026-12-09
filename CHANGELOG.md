@@ -2,7 +2,7 @@
 
 ## 1.1.0 - sin publicar
 
-- **Momentos del juego**: el filtro vigila la imagen de una fuente (la del juego) y lanza un efecto cuando reconoce un momento: te matan, ronda ganada, ronda perdida, victoria o derrota. Cada momento tiene su casilla, su efecto (o combo) y su duración, y un botón para probarlo. Solo mira la imagen: nunca lee la memoria del juego.
+- **Momentos del juego** (opcionales: se activan con su casilla): el filtro vigila la imagen de una fuente (la del juego) y lanza un efecto cuando reconoce un momento: te matan, ronda ganada, ronda perdida, victoria o derrota. Cada momento tiene su casilla, su efecto (o combo) y su duración, y un botón para probarlo. Solo mira la imagen: nunca lee la memoria del juego.
 - **Fuente que vigila** y **Juego** en el panel. «Automático» usa el perfil del juego que engancha la Captura de juego o, si no lo sabe (capturadora, captura de pantalla, Mac), prueba con todos.
 - Perfil de ejemplo **Valorant** (juego en español): ronda ganada, ronda perdida, victoria y derrota.
 - **Crea tus propios momentos** para cualquier juego: recuadro, «📸 Capturar ahora» y «Probar con la imagen de ahora». Los perfiles se **exportan e importan** en un archivo.

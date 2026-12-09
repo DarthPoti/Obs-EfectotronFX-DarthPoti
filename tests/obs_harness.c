@@ -435,6 +435,7 @@ int main(int argc, char **argv)
 	{
 		obs_data_t *s = obs_data_create();
 		obs_data_set_bool(s, "cap_ver", true);
+		obs_data_set_bool(s, "momentos", true);
 		obs_data_set_string(s, "juego", "otro"); /* que no salte mientras se captura */
 		obs_data_set_string(s, "cap_perfil", "");
 		obs_data_set_string(s, "cap_nombre", "Juego de prueba");
@@ -524,6 +525,7 @@ int main(int argc, char **argv)
 			obs_data_release(ms);
 			obs_scene_add(sc, media);
 			obs_data_t *es = obs_data_create();
+			obs_data_set_bool(es, "momentos", true);
 			obs_source_t *ef = obs_source_create("efectotronfx_filter", "Momentos", es, NULL);
 			obs_data_release(es);
 			obs_source_filter_add(media, ef);

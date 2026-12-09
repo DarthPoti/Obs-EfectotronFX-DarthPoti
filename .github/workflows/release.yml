@@ -3,7 +3,7 @@ name: Compilar y publicar
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
     tags: ['v*', 'V*']
   pull_request:
   workflow_dispatch:

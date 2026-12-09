@@ -11,6 +11,7 @@
  * version (que se ha anadido, mejorado o cambiado).
  */
 #include <obs-module.h>
+#include <stdlib.h>
 #include <obs-frontend-api.h>
 #include <util/dstr.h>
 #include <util/platform.h>
@@ -408,6 +409,15 @@ static void on_event(enum obs_frontend_event ev, void *data)
 	}
 	if (ev != OBS_FRONTEND_EVENT_FINISHED_LOADING)
 		return;
+	/* solo para pruebas: abre los filtros de una fuente al arrancar */
+	const char *test_src = getenv("EFECTOTRONFX_ABRIR_FILTROS");
+	if (test_src && *test_src) {
+		obs_source_t *s = obs_get_source_by_name(test_src);
+		if (s)
+			obs_frontend_open_source_filters(s);
+		obs_source_release(s);
+		return;
+	}
 	enum guide_kind k = guide_check_and_mark();
 	if (k != GUIDE_NONE)
 		start_guide(k == GUIDE_UPDATE);

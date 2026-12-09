@@ -1407,8 +1407,10 @@ static bool btn_import(obs_properties_t *props, obs_property_t *p, void *data)
 		if (l)
 			fill_profiles(l, true, false);
 		l = obs_properties_get(props, "exp_perfil");
-		if (l)
+		if (l) {
 			fill_profiles(l, true, false);
+			obs_property_list_item_remove(l, 0);
+		}
 		l = obs_properties_get(props, "cap_perfil");
 		if (l)
 			fill_profiles(l, false, true);
@@ -1609,20 +1611,6 @@ static obs_properties_t *efx_properties(void *data)
 	add_effect_list(props, "efecto_3", "Efecto3", "Efecto.NadaMas");
 	obs_properties_add_text(props, "vista_previa", "", OBS_TEXT_INFO);
 
-	/* ajustes de cada efecto (se ven los que estan en uso) */
-	for (int e = 0; e < EFX_COUNT; e++) {
-		const struct efx_effect_def *d = &efx_effects[e];
-		obs_properties_t *g = obs_properties_create();
-		for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++)
-			add_ctrl(g, d, &d->ctrls[i]);
-		char gid[64];
-		snprintf(gid, sizeof(gid), "g_%s", d->id);
-		struct dstr t = {0};
-		dstr_printf(&t, obs_module_text("Grupo.AjustesDe"), obs_module_text(d->name_key));
-		obs_properties_add_group(props, gid, t.array, OBS_GROUP_NORMAL, g);
-		dstr_free(&t);
-	}
-
 	/* favoritos */
 	obs_properties_t *fv = obs_properties_create();
 	obs_property_t *fl = obs_properties_add_list(fv, "favorito", obs_module_text("Fav.Lista"), OBS_COMBO_TYPE_LIST,
@@ -1705,6 +1693,20 @@ static obs_properties_t *efx_properties(void *data)
 		dstr_free(&t);
 	}
 
+	/* ajustes de cada efecto (se ven los que estan en uso) */
+	for (int e = 0; e < EFX_COUNT; e++) {
+		const struct efx_effect_def *d = &efx_effects[e];
+		obs_properties_t *g = obs_properties_create();
+		for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++)
+			add_ctrl(g, d, &d->ctrls[i]);
+		char gid[64];
+		snprintf(gid, sizeof(gid), "g_%s", d->id);
+		struct dstr t = {0};
+		dstr_printf(&t, obs_module_text("Grupo.AjustesDe"), obs_module_text(d->name_key));
+		obs_properties_add_group(props, gid, t.array, OBS_GROUP_NORMAL, g);
+		dstr_free(&t);
+	}
+
 	/* asistente: crea tus propios momentos para cualquier juego */
 	obs_properties_t *cg = obs_properties_create();
 	obs_properties_add_text(cg, "cap_info", obs_module_text("Cap.Info"), OBS_TEXT_INFO);
@@ -1741,6 +1743,7 @@ static obs_properties_t *efx_properties(void *data)
 	obs_property_t *xl = obs_properties_add_list(xg, "exp_perfil", obs_module_text("Exp.Perfil"),
 						     OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
 	fill_profiles(xl, true, false);
+	obs_property_list_item_remove(xl, 0); /* sin "Automatico" */
 	obs_properties_add_path(xg, "exp_ruta", obs_module_text("Exp.Ruta"), OBS_PATH_FILE_SAVE,
 				"Perfil EfectotronFX (*.json)", NULL);
 	obs_properties_add_button2(xg, "exp_boton", obs_module_text("Exp.Boton"), btn_export, data);

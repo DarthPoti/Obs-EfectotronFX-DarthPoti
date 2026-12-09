@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 static int warnings = 0;
-static int moments_seen = 0, captures_seen = 0;
+static int moments_seen = 0, captures_seen = 0, ignored_seen = 0;
 static void log_handler(int lvl, const char *fmt, va_list args, void *p)
 {
 	char buf[4096];
@@ -28,6 +28,8 @@ static void log_handler(int lvl, const char *fmt, va_list args, void *p)
 		printf("%s\n", buf);
 		if (strstr(buf, "momento "))
 			moments_seen++;
+		if (strstr(buf, "ignorado"))
+			ignored_seen++;
 		if (strstr(buf, "referencia capturada"))
 			captures_seen++;
 	}
@@ -400,6 +402,31 @@ int main(int argc, char **argv)
 		obs_scene_release(sc2);
 	}
 
+
+	/* ---- 8b) tiempo minimo entre efectos ---- */
+	{
+		obs_set_output_source(0, scene_src);
+		obs_data_t *s = obs_data_create();
+		obs_data_set_bool(s, "pausa_on", true);
+		obs_data_set_double(s, "pausa_s", 3.0);
+		obs_data_set_double(s, "disparo_s", 1.0);
+		obs_data_set_bool(s, "solo_en_directo", false);
+		obs_source_update(f, s);
+		obs_data_release(s);
+		click(f, "probar_off");
+		os_sleep_ms(1500);
+		click(f, "probar_disparo");
+		os_sleep_ms(200);
+		click(f, "probar_disparo");
+		os_sleep_ms(200);
+		CHECK(ignored_seen == 1, "tiempo mínimo: el segundo disparo seguido se ignora (%d)", ignored_seen);
+		os_sleep_ms(3200);
+		click(f, "probar_disparo");
+		os_sleep_ms(200);
+		CHECK(ignored_seen == 1, "tiempo mínimo: pasado el tiempo vuelve a lanzarse (%d)", ignored_seen);
+		upd_bool(f, "pausa_on", false);
+		os_sleep_ms(1500);
+	}
 
 	/* ---- 9) combo: CRT + termica cambia el centro respecto a CRT solo ---- */
 	{

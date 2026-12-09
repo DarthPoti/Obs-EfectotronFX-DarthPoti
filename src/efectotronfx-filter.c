@@ -92,6 +92,9 @@ struct efx {
 	volatile long kind_fx[EFX_M_COUNT][COMBO];
 	volatile float kind_dur[EFX_M_COUNT];
 	volatile float wait_s;
+	volatile bool gap_on;   /* tiempo minimo entre lanzamientos */
+	volatile float gap_s;
+	uint64_t last_launch;   /* hilo grafico */
 	volatile bool show_box;
 	struct efx_rect box;
 
@@ -237,6 +240,8 @@ static void efx_update(void *data, obs_data_t *s)
 		f->kind_dur[k] = (float)obs_data_get_double(s, key);
 	}
 	f->wait_s = (float)obs_data_get_double(s, "m_espera");
+	f->gap_on = obs_data_get_bool(s, "pausa_on");
+	f->gap_s = (float)obs_data_get_double(s, "pausa_s");
 	f->show_box = obs_data_get_bool(s, "cap_ver");
 	f->box = (struct efx_rect){(float)obs_data_get_double(s, "cap_x") / 100.0f,
 				   (float)obs_data_get_double(s, "cap_y") / 100.0f,
@@ -303,11 +308,29 @@ static void register_hotkeys(struct efx *f, obs_source_t *parent)
 
 /* ---------- transiciones (hilo grafico, cada fotograma) ---------- */
 
+/* "Tiempo minimo entre efectos": evita lanzamientos dobles o por error.
+ * Devuelve false (y no cuenta) si aun no ha pasado el tiempo. */
+static bool launch_allowed(struct efx *f, const char *what)
+{
+	uint64_t now = os_gettime_ns();
+	if (f->gap_on && f->last_launch &&
+	    now - f->last_launch < (uint64_t)((double)f->gap_s * 1e9)) {
+		obs_source_t *parent = obs_filter_get_parent(f->ctx);
+		blog(LOG_INFO, "[EfectotronFX] '%s': %s ignorado (tiempo minimo entre efectos: %.1f s)",
+		     parent ? obs_source_get_name(parent) : "?", what, f->gap_s);
+		return false;
+	}
+	f->last_launch = now;
+	return true;
+}
+
 static void apply_cmd(struct efx *f, long cmd)
 {
 	struct layer_state *l = &f->bl;
 	switch (cmd) {
 	case CMD_ON:
+		if (!l->target && !launch_allowed(f, "activar"))
+			break;
 		l->target = true;
 		l->shot_left = 0.0f;
 		break;
@@ -316,10 +339,14 @@ static void apply_cmd(struct efx *f, long cmd)
 		l->shot_left = 0.0f;
 		break;
 	case CMD_TOGGLE:
+		if (!l->target && !launch_allowed(f, "alternar"))
+			break;
 		l->target = !l->target;
 		l->shot_left = 0.0f;
 		break;
 	case CMD_SHOT: {
+		if (!launch_allowed(f, "disparo"))
+			break;
 		/* la duracion es la total: entrada + tiempo activo + salida */
 		float active = f->shot_s - f->in_s - f->out_s;
 		l->target = true;
@@ -369,7 +396,8 @@ static void fire_moment(struct efx *f, int k, const char *why, float score)
 	blog(LOG_INFO, "[EfectotronFX] '%s': momento %s (%s, parecido %.2f)%s",
 	     parent ? obs_source_get_name(parent) : "?", efx_moment_ids[k], why, score,
 	     any ? "" : " sin efecto elegido");
-	if (!any)
+	/* el boton "Probar" siempre funciona */
+	if (!any || (strcmp(why, "prueba") != 0 && !launch_allowed(f, efx_moment_ids[k])))
 		return;
 	float active = f->kind_dur[k] - f->in_s - f->out_s;
 	f->ml.target = true;
@@ -967,6 +995,8 @@ static void efx_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "curva", EFECTOTRONFX_EASE_SUAVE);
 	obs_data_set_default_bool(s, "inicio_activo", true);
 	obs_data_set_default_bool(s, "solo_en_directo", false);
+	obs_data_set_default_bool(s, "pausa_on", false);
+	obs_data_set_default_double(s, "pausa_s", 5.0);
 
 	obs_data_set_default_bool(s, "momentos", false); /* se activa con su casilla */
 	obs_data_set_default_string(s, "vigilar", "");
@@ -1650,6 +1680,14 @@ static obs_properties_t *efx_properties(void *data)
 	obs_properties_add_button2(ct, "probar_off", obs_module_text("ProbarDesactivar"), btn_off, data);
 	obs_properties_add_text(ct, "control_info", obs_module_text("Control.Info"), OBS_TEXT_INFO);
 	obs_properties_add_group(props, "g_control", obs_module_text("Grupo.Control"), OBS_GROUP_NORMAL, ct);
+
+	/* tiempo minimo entre efectos (fijo y momentos) */
+	obs_properties_t *pg = obs_properties_create();
+	obs_property_t *ps = obs_properties_add_float_slider(pg, "pausa_s", obs_module_text("Pausa.Segundos"), 1.0,
+							     600.0, 0.5);
+	obs_property_float_set_suffix(ps, " s");
+	obs_property_set_long_description(ps, obs_module_text("Pausa.Ayuda"));
+	obs_properties_add_group(props, "pausa_on", obs_module_text("Grupo.Pausa"), OBS_GROUP_CHECKABLE, pg);
 
 	/* momentos del juego */
 	obs_properties_t *mg = obs_properties_create();

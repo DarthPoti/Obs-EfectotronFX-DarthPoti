@@ -1,0 +1,318 @@
+/* EfectotronFX by DarthPoti - prueba con libobs real (Linux, sin interfaz)
+ * Crea una escena con un fondo partido rojo/azul, le pone el filtro
+ * EfectotronFX (CRT) y comprueba leyendo pixeles que el efecto entra, sale,
+ * dispara y se activa solo en directo. Mide tambien lo que cuesta.
+ * Copyright (C) 2026 DarthPoti
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+#include <obs.h>
+#include <obs-module.h>
+#include <util/platform.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdarg.h>
+#include <math.h>
+
+static int warnings = 0;
+static void log_handler(int lvl, const char *fmt, va_list args, void *p)
+{
+	char buf[4096];
+	(void)p;
+	vsnprintf(buf, sizeof(buf), fmt, args);
+	if (lvl <= LOG_WARNING && (strstr(buf, "fectotronFX") || strstr(buf, "effect") || strstr(buf, "shader"))) {
+		warnings++;
+		printf("AVISO: %s\n", buf);
+	} else if (strstr(buf, "EfectotronFX")) {
+		printf("%s\n", buf);
+	}
+}
+
+/* fuente de prueba: rectangulo de color; "partido" = mitad roja, mitad azul */
+struct tsrc { uint32_t w, h; bool split; uint32_t color; };
+static const char *ts_name(void *u) { (void)u; return "prueba"; }
+static void *ts_create(obs_data_t *s, obs_source_t *src)
+{
+	(void)src;
+	struct tsrc *t = bzalloc(sizeof(*t));
+	t->w = (uint32_t)obs_data_get_int(s, "w");
+	t->h = (uint32_t)obs_data_get_int(s, "h");
+	t->split = obs_data_get_bool(s, "split");
+	t->color = (uint32_t)obs_data_get_int(s, "color");
+	return t;
+}
+static void ts_destroy(void *d) { bfree(d); }
+static uint32_t ts_w(void *d) { return ((struct tsrc *)d)->w; }
+static uint32_t ts_h(void *d) { return ((struct tsrc *)d)->h; }
+static void rect(gs_effect_t *solid, uint32_t argb, float x, float y, float w, float h)
+{
+	struct vec4 c;
+	vec4_from_rgba(&c, argb);
+	gs_effect_set_vec4(gs_effect_get_param_by_name(solid, "color"), &c);
+	gs_matrix_push();
+	gs_matrix_translate3f(x, y, 0.0f);
+	while (gs_effect_loop(solid, "Solid"))
+		gs_draw_sprite(NULL, 0, (uint32_t)w, (uint32_t)h);
+	gs_matrix_pop();
+}
+static void ts_render(void *d, gs_effect_t *e)
+{
+	struct tsrc *t = d;
+	(void)e;
+	gs_effect_t *solid = obs_get_base_effect(OBS_EFFECT_SOLID);
+	if (t->split) {
+		rect(solid, 0xFF0000FF, 0, 0, t->w / 2.0f, t->h); /* rojo (formato ABGR) */
+		rect(solid, 0xFFFF0000, t->w / 2.0f, 0, t->w / 2.0f, t->h); /* azul */
+	} else {
+		rect(solid, t->color, 0, 0, t->w, t->h);
+	}
+}
+static struct obs_source_info ts_info = {
+	.id = "prueba_color", .type = OBS_SOURCE_TYPE_INPUT, .output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW,
+	.get_name = ts_name, .create = ts_create, .destroy = ts_destroy,
+	.get_width = ts_w, .get_height = ts_h, .video_render = ts_render,
+};
+
+static obs_source_t *color_src(const char *name, int w, int h, bool split, uint32_t color)
+{
+	obs_data_t *s = obs_data_create();
+	obs_data_set_int(s, "w", w);
+	obs_data_set_int(s, "h", h);
+	obs_data_set_bool(s, "split", split);
+	obs_data_set_int(s, "color", color);
+	obs_source_t *src = obs_source_create("prueba_color", name, s, NULL);
+	obs_data_release(s);
+	return src;
+}
+
+/* renderiza la escena y devuelve el pixel (x,y) como 0xRRGGBB */
+static uint8_t frame[1920 * 1080 * 4];
+static void grab(obs_source_t *scene)
+{
+	obs_enter_graphics();
+	gs_texrender_t *tr = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	gs_stagesurf_t *st = gs_stagesurface_create(1920, 1080, GS_RGBA);
+	if (gs_texrender_begin(tr, 1920, 1080)) {
+		struct vec4 z;
+		vec4_zero(&z);
+		gs_clear(GS_CLEAR_COLOR, &z, 0, 0);
+		gs_ortho(0, 1920, 0, 1080, -100, 100);
+		obs_source_video_render(scene);
+		gs_texrender_end(tr);
+	}
+	gs_stage_texture(st, gs_texrender_get_texture(tr));
+	uint8_t *data;
+	uint32_t ls;
+	if (gs_stagesurface_map(st, &data, &ls)) {
+		for (int y = 0; y < 1080; y++)
+			memcpy(frame + y * 1920 * 4, data + y * ls, 1920 * 4);
+		gs_stagesurface_unmap(st);
+	}
+	gs_stagesurface_destroy(st);
+	gs_texrender_destroy(tr);
+	obs_leave_graphics();
+}
+static const char *shots_dir = NULL;
+static void save_shot(const char *name)
+{
+	if (!shots_dir)
+		return;
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/%s.ppm", shots_dir, name);
+	FILE *f = fopen(path, "wb");
+	if (!f)
+		return;
+	fprintf(f, "P6\n1920 1080\n255\n");
+	for (int i = 0; i < 1920 * 1080; i++)
+		fwrite(frame + i * 4, 1, 3, f);
+	fclose(f);
+}
+
+static void px(int x, int y, int *r, int *g, int *b)
+{
+	uint8_t *p = frame + (y * 1920 + x) * 4;
+	*r = p[0];
+	*g = p[1];
+	*b = p[2];
+}
+
+
+static int fails = 0;
+#define CHECK(c, ...) do { if (c) { printf("ok: " __VA_ARGS__); printf("\n"); } else { printf("FALLO: " __VA_ARGS__); printf("\n"); fails++; } } while (0)
+
+static void click(obs_source_t *filter, const char *name)
+{
+	obs_properties_t *props = obs_source_properties(filter);
+	obs_property_t *p = obs_properties_get(props, name);
+	if (!p)
+		printf("FALLO: no existe el boton %s\n", name), fails++;
+	else
+		obs_property_button_clicked(p, filter);
+	obs_properties_destroy(props);
+}
+
+static void upd_bool(obs_source_t *f, const char *k, bool v)
+{
+	obs_data_t *s = obs_data_create();
+	obs_data_set_bool(s, k, v);
+	obs_source_update(f, s);
+	obs_data_release(s);
+}
+
+static void upd_double(obs_source_t *f, const char *k, double v)
+{
+	obs_data_t *s = obs_data_create();
+	obs_data_set_double(s, k, v);
+	obs_source_update(f, s);
+	obs_data_release(s);
+}
+
+/* esquina del fondo: con CRT queda fuera del tubo (transparente = negro aqui) */
+static int corner_red(void)
+{
+	int r, g, b;
+	px(4, 4, &r, &g, &b);
+	return r;
+}
+
+/* lineas de barrido: diferencia de brillo entre filas vecinas en el centro */
+static int scan_diff(void)
+{
+	int mx = 0, mn = 255;
+	for (int y = 530; y < 536; y++) {
+		int r, g, b;
+		px(480, y, &r, &g, &b);
+		if (r > mx) mx = r;
+		if (r < mn) mn = r;
+	}
+	return mx - mn;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc < 3) {
+		fprintf(stderr, "uso: harness modulo.so carpeta_data [capturas]\n");
+		return 2;
+	}
+	base_set_log_handler(log_handler, NULL);
+	if (argc > 3)
+		shots_dir = argv[3];
+	if (!obs_startup("es-ES", NULL, NULL)) { printf("obs_startup fallo\n"); return 1; }
+	struct obs_video_info ovi = {0};
+	ovi.graphics_module = "libobs-opengl";
+	ovi.fps_num = 30; ovi.fps_den = 1;
+	ovi.base_width = ovi.output_width = 1920;
+	ovi.base_height = ovi.output_height = 1080;
+	ovi.output_format = VIDEO_FORMAT_NV12;
+	ovi.adapter = 0; ovi.gpu_conversion = true;
+	ovi.colorspace = VIDEO_CS_709; ovi.range = VIDEO_RANGE_PARTIAL;
+	ovi.scale_type = OBS_SCALE_BICUBIC;
+	int vr = obs_reset_video(&ovi);
+	if (vr != OBS_VIDEO_SUCCESS) { printf("obs_reset_video fallo (%d)\n", vr); return 1; }
+	obs_register_source(&ts_info);
+
+	obs_module_t *mod = NULL;
+	int r = obs_open_module(&mod, argv[1], argv[2]);
+	if (r != MODULE_SUCCESS || !obs_init_module(mod)) { printf("no se pudo cargar el modulo (%d)\n", r); return 1; }
+	printf("modulo cargado: %s\n", obs_source_get_display_name("efectotronfx_filter"));
+
+	obs_scene_t *scene = obs_scene_create("Escena");
+	obs_source_t *scene_src = obs_scene_get_source(scene);
+	obs_source_t *fondo = color_src("Fondo", 1920, 1080, true, 0);
+	obs_scene_add(scene, fondo);
+	obs_set_output_source(0, scene_src);
+
+	/* sin filtro: referencia */
+	os_sleep_ms(300);
+	grab(scene_src);
+	CHECK(corner_red() > 240, "sin filtro la esquina es roja (%d)", corner_red());
+
+	/* ---- 1) filtro nuevo: activo desde el principio ---- */
+	obs_source_t *f = obs_source_create("efectotronfx_filter", "EfectotronFX", NULL, NULL);
+	obs_source_filter_add(fondo, f);
+	os_sleep_ms(500);
+	grab(scene_src);
+	save_shot("1-crt-activo");
+	CHECK(corner_red() < 20, "CRT activo: la esquina queda fuera del tubo (%d)", corner_red());
+	CHECK(scan_diff() > 15, "CRT activo: se ven lineas de barrido (diferencia %d)", scan_diff());
+	CHECK(warnings == 0, "el efecto compila sin avisos");
+
+	/* ---- 2) desactivar: sale con transicion y vuelve la imagen original ---- */
+	click(f, "probar_off");
+	os_sleep_ms(150);
+	grab(scene_src);
+	int mid = corner_red();
+	save_shot("2-saliendo");
+	os_sleep_ms(700);
+	grab(scene_src);
+	CHECK(mid > 5 && mid < 250, "a mitad de la salida la mezcla es parcial (%d)", mid);
+	CHECK(corner_red() > 240 && scan_diff() < 4, "desactivado: imagen original (esquina %d, lineas %d)", corner_red(), scan_diff());
+
+	/* ---- 3) disparo de 1 s: entra, dura y sale solo ---- */
+	upd_double(f, "disparo_s", 1.0);
+	click(f, "probar_disparo");
+	os_sleep_ms(800); /* 400 ms de entrada + algo */
+	grab(scene_src);
+	CHECK(corner_red() < 20, "disparo: el efecto esta puesto (%d)", corner_red());
+	/* 1 s de disparo + 400 ms de salida: se espera hasta 4 s (CI lento) */
+	uint64_t ts = os_gettime_ns();
+	for (int i = 0; i < 40; i++) {
+		os_sleep_ms(100);
+		grab(scene_src);
+		if (corner_red() > 240)
+			break;
+	}
+	double gone = (os_gettime_ns() - ts) / 1e6 + 800.0;
+	CHECK(corner_red() > 240 && gone > 1500.0, "disparo: se ha ido solo a los %.0f ms (%d)", gone, corner_red());
+
+	/* ---- 4) coste: escena con y sin efecto ---- */
+	uint64_t t0 = os_gettime_ns();
+	for (int i = 0; i < 30; i++)
+		grab(scene_src);
+	double off_ms = (os_gettime_ns() - t0) / 30e6;
+	click(f, "probar_on");
+	os_sleep_ms(600);
+	t0 = os_gettime_ns();
+	for (int i = 0; i < 30; i++)
+		grab(scene_src);
+	double on_ms = (os_gettime_ns() - t0) / 30e6;
+	printf("coste por fotograma 1080p (render + lectura, software): apagado %.2f ms, CRT %.2f ms, efecto %.2f ms\n",
+	       off_ms, on_ms, on_ms - off_ms);
+
+	/* ---- 5) solo en directo ---- */
+	upd_bool(f, "solo_en_directo", true);
+	os_sleep_ms(600);
+	grab(scene_src);
+	CHECK(corner_red() < 20, "solo en directo: la escena esta en directo y el efecto se ve (%d)", corner_red());
+	obs_set_output_source(0, NULL);
+	os_sleep_ms(800);
+	grab(scene_src);
+	CHECK(corner_red() > 240, "solo en directo: al salir de directo el efecto se va (%d)", corner_red());
+	obs_set_output_source(0, scene_src);
+	os_sleep_ms(800);
+	grab(scene_src);
+	CHECK(corner_red() < 20, "solo en directo: al volver a directo entra otra vez (%d)", corner_red());
+
+	/* ---- 6) ojo: apagar y encender ---- */
+	obs_source_set_enabled(f, false);
+	os_sleep_ms(200);
+	grab(scene_src);
+	CHECK(corner_red() > 240, "ojo apagado: imagen original (%d)", corner_red());
+	obs_source_set_enabled(f, true);
+	os_sleep_ms(100);
+	grab(scene_src);
+	int entering = corner_red();
+	os_sleep_ms(600);
+	grab(scene_src);
+	CHECK(entering > 5 && corner_red() < 20, "ojo encendido: entra con transicion (%d -> %d)", entering, corner_red());
+
+	/* ---- 7) quitar el filtro y cerrar sin colgarse ---- */
+	obs_source_filter_remove(fondo, f);
+	obs_source_release(f);
+	obs_set_output_source(0, NULL);
+	obs_source_release(fondo);
+	obs_scene_release(scene);
+	os_sleep_ms(200);
+	obs_shutdown();
+	CHECK(warnings == 0, "sin avisos en todo el recorrido (%d)", warnings);
+	printf(fails ? "\n%d FALLOS\n" : "\nTODO OK\n", fails);
+	return fails ? 1 : 0;
+}

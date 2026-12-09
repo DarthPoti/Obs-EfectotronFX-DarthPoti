@@ -1,0 +1,88 @@
+// EfectotronFX by DarthPoti - efecto "CRT retro"
+// Copyright (C) 2026 DarthPoti
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Pantalla de tubo: curvatura, lineas de barrido, mascara de fosforo RGB,
+// separacion de color en los bordes, vineta y un leve parpadeo.
+// nivel (0..1) mezcla la imagen original con el efecto (transicion suave).
+// c1 = curvatura, c2 = lineas, c3 = brillo (0..1).
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 tam;
+uniform float nivel;
+uniform float tiempo;
+uniform float c1;
+uniform float c2;
+uniform float c3;
+
+sampler_state textureSampler {
+	Filter   = Linear;
+	AddressU = Border;
+	AddressV = Border;
+	BorderColor = 00000000;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = v_in.uv;
+	return vert_out;
+}
+
+float4 PSCrt(VertData v_in) : TARGET
+{
+	float4 orig = image.Sample(textureSampler, v_in.uv);
+
+	// curvatura de tubo: deformacion de barril
+	float2 p = v_in.uv * 2.0 - 1.0;
+	float k = c1 * 0.18;
+	p = p * (1.0 + k * dot(p, p));
+	float2 uv = p * 0.5 + 0.5;
+	float dentro = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+
+	// separacion de color, mas fuerte hacia los bordes
+	float2 sep = (uv - 0.5) * (1.5 / tam.x) * (1.0 + 2.0 * c1);
+	float4 col;
+	col.r = image.Sample(textureSampler, uv + sep).r;
+	col.g = image.Sample(textureSampler, uv).g;
+	col.b = image.Sample(textureSampler, uv - sep).b;
+	col.a = image.Sample(textureSampler, uv).a;
+
+	// lineas de barrido: una linea oscura cada 3 pixeles de la fuente
+	float linea = 0.5 + 0.5 * cos(uv.y * tam.y * 2.0944);
+	col.rgb *= 1.0 - c2 * 0.55 * (1.0 - linea);
+
+	// mascara de fosforo RGB por columnas
+	float colx = fmod(floor(v_in.uv.x * tam.x), 3.0);
+	float3 sel = float3(1.0 - step(0.5, colx), step(0.5, colx) * (1.0 - step(1.5, colx)), step(1.5, colx));
+	float3 masc = 0.8 + 0.2 * sel;
+	col.rgb *= lerp(float3(1.0, 1.0, 1.0), masc, c2 * 0.6);
+
+	// vineta del tubo
+	float2 d = uv - 0.5;
+	float vin = saturate(1.0 - dot(d, d) * (0.9 + 1.6 * c1));
+	col.rgb *= lerp(1.0, vin, 0.85);
+
+	// brillo (compensa lo que oscurecen lineas y mascara) y parpadeo
+	float parpadeo = 1.0 + 0.015 * sin(tiempo * 52.0);
+	col.rgb *= (0.85 + c3 * 0.9) * parpadeo;
+
+	col *= dentro;
+	return lerp(orig, col, nivel);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSCrt(v_in);
+	}
+}

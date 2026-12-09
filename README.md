@@ -1,0 +1,47 @@
+<!-- EfectotronFX by DarthPoti -->
+# EfectotronFX by DarthPoti
+
+**Efectos visuales para OBS Studio que entran y salen con suavidad.** CRT retro, glitch, VHS, holograma, visión nocturna... en cualquier fuente (cámara, juego o la escena entera), con pocos controles fáciles y lanzados con un atajo, un botón del Stream Deck o al cambiar de escena.
+
+Gratis y de código abierto: una alternativa gratuita a StreamFX y a los packs de shaders de pago. Windows, macOS y Linux. Autor: **DarthPoti**.
+
+> ⚠️ **Versión en desarrollo (fase 0).** Por ahora solo trae el efecto CRT retro. La galería completa llega en la 1.0.0.
+
+## Características
+
+- Filtro **«EfectotronFX by DarthPoti»** para cualquier fuente o escena.
+- Efectos por **GPU**: no gastan nada mientras están apagados.
+- Solo **tres controles claros** por efecto, sin parámetros técnicos.
+- **Transición suave** de entrada y salida, con tiempos y curva a elegir.
+- **Disparo**: el efecto entra, dura unos segundos (2 s por defecto) y se va solo.
+- **Atajos de teclado** y **Stream Deck** (disparo, activar, desactivar, alternar).
+- **Solo en directo**: se activa al pasar a directo la escena con esa fuente.
+- Si un efecto falla, la imagen pasa tal cual: **nunca rompe OBS**.
+
+## Instalación
+
+Descarga el paquete de tu sistema desde [Releases](https://github.com/DarthPoti/Obs-EfectotronFX-DarthPoti/releases) y sigue [GUIA-INSTALACION.md](GUIA-INSTALACION.md). En Windows, el instalador va dentro de un .zip.
+
+## Uso rápido
+
+1. En **Fuentes**, haz clic derecho sobre la fuente (o la escena) › **Filtros**.
+2. Pulsa **+** › **EfectotronFX by DarthPoti**.
+3. Elige el **efecto** y ajusta sus tres controles.
+4. En **Cuándo se ve**, elige si está activo desde el principio o solo en directo, y los tiempos de entrada, salida y disparo.
+5. Pruébalo con **⚡ Disparo**, **▶ Activar** y **■ Desactivar**.
+
+## Stream Deck y atajos
+
+En **Ajustes › Atajos de teclado**, busca «EfectotronFX» y pon una tecla a disparo, activar, desactivar o alternar. En el Stream Deck, asigna esa tecla a un botón con la acción «Tecla de acceso rápido». El ojo del filtro lo enciende o apaga del todo; al encenderlo, el efecto entra con su transición.
+
+## Compilar
+
+Linux: `scripts/build-linux.sh` (necesita libobs-dev, libcurl y qt6-base-dev). Windows y macOS: mira `.github/workflows/release.yml`. Pruebas con OBS real: `tests/obs_harness.c` (xvfb).
+
+## Uso de IA (transparencia)
+
+EfectotronFX lo desarrolla DarthPoti con ayuda de inteligencia artificial (Claude, de Anthropic) para escribir y revisar el código. Todos los shaders están escritos desde cero para este proyecto; no copia código de otros plugins. Cada versión se prueba con OBS real antes de publicarse.
+
+## Licencia
+
+GPL-3.0-or-later. © 2026 DarthPoti.

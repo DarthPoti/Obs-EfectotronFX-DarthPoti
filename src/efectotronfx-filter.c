@@ -23,6 +23,7 @@
 #include <util/dstr.h>
 #include <util/platform.h>
 #include <util/threading.h>
+#include "atomico.h"
 #include <graphics/vec2.h>
 #include <graphics/vec3.h>
 #include <graphics/vec4.h>
@@ -155,7 +156,7 @@ static void send_cmd(struct efx *f, long cmd)
 {
 	if (!f)
 		return;
-	os_atomic_set_long(&f->cmd, cmd);
+	efx_atomic_set_long(&f->cmd, cmd);
 }
 
 static void ctrl_key(char *buf, size_t n, const struct efx_effect_def *d, const struct efx_ctrl *c)
@@ -519,7 +520,7 @@ static void efx_tick(void *data, float seconds)
 	}
 
 	bool before = f->bl.target;
-	long cmd = os_atomic_exchange_long(&f->cmd, CMD_NONE);
+	long cmd = efx_atomic_exchange_long(&f->cmd, CMD_NONE);
 	if (cmd != CMD_NONE)
 		apply_cmd(f, cmd);
 	/* ronda confirmada (no llego el cartel de partida): aqui y no en el
@@ -529,7 +530,7 @@ static void efx_tick(void *data, float seconds)
 		f->pend_kind = -1;
 		fire_moment(f, k, f->pend_who, f->pend_score);
 	}
-	long tk = os_atomic_exchange_long(&f->test_kind, 0);
+	long tk = efx_atomic_exchange_long(&f->test_kind, 0);
 	if (tk > 0 && tk <= EFX_M_COUNT)
 		fire_moment(f, (int)tk - 1, "prueba", 1.0f);
 
@@ -1633,7 +1634,7 @@ BTN(btn_shot, CMD_SHOT)
 		(void)props;                                                         \
 		(void)p;                                                             \
 		struct efx *f = data;                                                \
-		os_atomic_set_long(&f->test_kind, (k) + 1);                          \
+		efx_atomic_set_long(&f->test_kind, (k) + 1);                          \
 		return false;                                                        \
 	}
 BTN_TEST(0)

@@ -14,6 +14,7 @@
 #include <util/dstr.h>
 #include <util/platform.h>
 #include <util/threading.h>
+#include "atomico.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,14 +40,14 @@ static void profile_destroy(struct efx_profile *p)
 
 void efx_profile_release(struct efx_profile *p)
 {
-	if (p && os_atomic_dec_long(&p->refs) == 0)
+	if (p && efx_atomic_dec_long(&p->refs) == 0)
 		profile_destroy(p);
 }
 
 static struct efx_profile *addref(struct efx_profile *p)
 {
 	if (p)
-		os_atomic_inc_long(&p->refs);
+		efx_atomic_inc_long(&p->refs);
 	return p;
 }
 
@@ -250,7 +251,7 @@ static void list_put(struct efx_profile *p)
 	} else {
 		old = p; /* lleno: se descarta */
 	}
-	os_atomic_inc_long(&version);
+	efx_atomic_inc_long(&version);
 	pthread_mutex_unlock(&mtx);
 	efx_profile_release(old);
 }
@@ -310,7 +311,7 @@ void efx_profiles_free(void)
 
 long efx_profiles_version(void)
 {
-	return os_atomic_load_long(&version);
+	return efx_atomic_load_long(&version);
 }
 
 size_t efx_profiles_get(struct efx_profile ***out)
@@ -454,7 +455,7 @@ bool efx_profile_delete(const char *id)
 			old = profiles[i];
 			memmove(&profiles[i], &profiles[i + 1], sizeof(profiles[0]) * (nprofiles - i - 1));
 			nprofiles--;
-			os_atomic_inc_long(&version);
+			efx_atomic_inc_long(&version);
 			break;
 		}
 	}

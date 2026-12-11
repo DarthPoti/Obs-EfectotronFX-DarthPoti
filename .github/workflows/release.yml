@@ -67,6 +67,33 @@ jobs:
             build/windows/*.zip
             build/windows/*-instalador.exe
 
+  windows-carga:
+    # Windows de verdad: la DLL carga con la obs.dll de OBS 33.0.1 (si pide una
+    # funcion que OBS no exporta, OBS no cargaria el plugin: error 127)
+    needs: [windows]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: paquete
+      - name: OBS Studio portable 33.0.1
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/obsproject/obs-studio/releases/download/33.0.1/OBS-Studio-33.0.1-Windows-x64.zip" -OutFile obs.zip
+          Expand-Archive obs.zip -DestinationPath obs
+      - name: Cargar efectotronfx.dll
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-ChildItem paquete\*.zip | Select-Object -First 1).FullName -DestinationPath p
+          $pkg = (Get-ChildItem p | Select-Object -First 1).FullName
+          $bin = (Get-ChildItem obs -Recurse -Filter obs.dll | Select-Object -First 1).DirectoryName
+          Copy-Item "$pkg\obs-plugins\64bit\*" $bin
+          Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern System.IntPtr LoadLibraryExW(string f, System.IntPtr h, uint fl);'
+          $h = [W.K]::LoadLibraryExW("$bin\efectotronfx.dll", [IntPtr]::Zero, 0x00000008)
+          if ($h -eq [IntPtr]::Zero) { Write-Error "no carga: error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"; exit 1 }
+          Write-Host "efectotronfx.dll carga con la obs.dll de OBS 33.0.1"
+
   linux:
     runs-on: ubuntu-24.04
     steps:

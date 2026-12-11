@@ -1,5 +1,9 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
+## 1.1.0-beta.2 - 2026-12-11 (prueba, sin publicar)
+
+- **Arreglo importante en Windows:** la 1.1.0-beta.1 no cargaba en OBS 33 para Windows (pedía a obs.dll una función que OBS no tiene). Ahora carga. En Mac y Linux no cambia nada.
+
 ## 1.1.0-beta.1 - 2026-12-09
 
 Primera versión pública (beta): funciona entera, quedan detalles por pulir. Incluye todo lo de la 1.0.0 (10 efectos por GPU, galería, disparo, atajos y Stream Deck; detalle en el historial completo) y además:

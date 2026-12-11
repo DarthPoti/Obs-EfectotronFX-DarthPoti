@@ -38,6 +38,13 @@ set -e
 grep -o "undefined reference to \`[^']*'" "$OUT/undef.log" | sed "s/undefined reference to \`//; s/'$//" | sort -u > "$OUT/undef.txt"
 { echo "LIBRARY obs.dll"; echo "EXPORTS"; grep -v '^obs_frontend_' "$OUT/undef.txt"; } > "$OUT/obs.def"
 { echo "LIBRARY obs-frontend-api.dll"; echo "EXPORTS"; grep '^obs_frontend_' "$OUT/undef.txt" || true; } > "$OUT/obs-frontend-api.def"
+# Funciones que la obs.dll de OBS 33 para Windows NO exporta (el plugin no
+# cargaria: error 127): intrinsecos de MSVC (usar src/atomico.h), funciones del
+# sistema sin su -l, os_fopen/os_stat (CRT cruzado) y gs_image_file* antiguas.
+if grep -E "^(__imp_|__WSA|WSA|__iso_volatile|_Interlocked|os_fopen$|os_stat$|os_fstat$|gs_image_file_|gs_image_file2_|gs_image_file3_|gs_image_file4_)" "$OUT/obs.def"; then
+  echo "ERROR: funciones que obs.dll de OBS 33 no exporta (ver arriba)" >&2
+  exit 1
+fi
 echo "Funciones de libobs usadas: $(($(wc -l < "$OUT/obs.def") - 2)); de la interfaz: $(($(wc -l < "$OUT/obs-frontend-api.def") - 2))"
 $DLLTOOL -d "$OUT/obs.def" -l "$OUT/libobs.dll.a" -D obs.dll
 $DLLTOOL -d "$OUT/obs-frontend-api.def" -l "$OUT/libobs-frontend-api.dll.a" -D obs-frontend-api.dll

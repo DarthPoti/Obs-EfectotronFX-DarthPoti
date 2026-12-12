@@ -60,7 +60,8 @@ struct efx_effect_def {
 	struct efx_ctrl ctrls[EFX_MAX_CTRLS];
 	const char *texture;  /* textura extra "marco" (data/effects/...) o NULL */
 	/* para calcular uniforms derivados (p. ej. colores del holograma) */
-	void (*derive)(obs_data_t *s, struct efx_vals *v);
+	/* pre = prefijo de las claves ("" = efecto fijo, "m_<momento>_" = momento) */
+	void (*derive)(obs_data_t *s, const char *pre, struct efx_vals *v);
 };
 
 extern const struct efx_effect_def efx_effects[EFX_COUNT];

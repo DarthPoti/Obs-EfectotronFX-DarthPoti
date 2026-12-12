@@ -533,6 +533,56 @@ int main(int argc, char **argv)
 		size_t nj = jl ? obs_property_list_item_count(jl) : 0;
 		obs_properties_destroy(props);
 		CHECK(nj >= 3, "importar: el perfil está en la lista de juegos (%zu opciones)", nj);
+
+		/* 10b) ajustes propios de cada momento: holograma verde al ganar, rojo al perder */
+		s = obs_data_create();
+		obs_data_set_string(s, "juego", "otro");
+		obs_data_set_int(s, "m_ronda_ganada_ef1", 4); /* holograma */
+		obs_data_set_int(s, "m_ronda_ganada_holograma_color", 3); /* verde */
+		obs_data_set_int(s, "m_ronda_ganada_holograma_modo", 0);
+		obs_data_set_double(s, "m_ronda_ganada_dur", 3.0);
+		obs_data_set_int(s, "m_derrota_ef1", 4); /* holograma, rojo de serie al perder */
+		obs_data_set_double(s, "m_derrota_dur", 3.0);
+		obs_source_update(f, s);
+		obs_data_release(s);
+		os_sleep_ms(300); /* OBS aplica los ajustes en el siguiente fotograma */
+		cs = obs_data_create();
+		obs_data_set_bool(cs, "split", false);
+		obs_data_set_int(cs, "color", 0xFFC0C0C0);
+		obs_source_update(fondo, cs);
+		obs_data_release(cs);
+		props = obs_source_properties(f);
+		fsets = obs_source_get_settings(f);
+		obs_properties_apply_settings(props, fsets);
+		bool vis_g = obs_property_visible(obs_properties_get(props, "m_ronda_ganada_holograma_color"));
+		bool vis_p = obs_property_visible(obs_properties_get(props, "m_ronda_perdida_holograma_color"));
+		CHECK(vis_g && !vis_p, "momentos: cada uno enseña los ajustes de sus efectos (%d %d)", vis_g, vis_p);
+		CHECK(obs_data_get_int(fsets, "m_derrota_holograma_color") == 1, "momentos: holograma rojo de serie al perder");
+		obs_data_release(fsets);
+		obs_properties_destroy(props);
+		long sum[2][3] = {{0}};
+		const char *probar[2] = {"m_ronda_ganada_probar", "m_derrota_probar"};
+		for (int t = 0; t < 2; t++) {
+			click(f, probar[t]);
+			os_sleep_ms(800);
+			/* varios fotogramas: el holograma tiene caidas de parpadeo */
+			for (int fr = 0; fr < 6; fr++) {
+				os_sleep_ms(120);
+				grab(scene_src);
+				if (fr == 0)
+					save_shot(t ? "10b-derrota-rojo" : "10b-ronda-verde");
+				for (int y = 100; y < 1000; y += 20)
+					for (int x = 100; x < 1800; x += 20) {
+						int r, g, b;
+						px(x, y, &r, &g, &b);
+						sum[t][0] += r, sum[t][1] += g, sum[t][2] += b;
+					}
+			}
+			os_sleep_ms(2600);
+		}
+		CHECK(sum[0][1] > sum[0][0] && sum[1][0] > sum[1][1],
+		      "momentos: holograma verde al ganar (r %ld g %ld) y rojo al perder (r %ld g %ld)", sum[0][0],
+		      sum[0][1], sum[1][0], sum[1][1]);
 		upd_bool(f, "momentos", false);
 	}
 

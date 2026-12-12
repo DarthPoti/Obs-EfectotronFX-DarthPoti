@@ -82,6 +82,7 @@ struct efx {
 
 	/* ajustes (los escribe update; el hilo grafico los lee sueltos) */
 	struct efx_vals vals[EFX_COUNT];
+	struct efx_vals mvals[EFX_M_COUNT][EFX_COUNT]; /* ajustes propios de cada momento */
 	volatile long base[COMBO]; /* -1 = nada */
 	volatile float in_s, out_s, shot_s;
 	volatile long curve;
@@ -120,6 +121,7 @@ struct efx {
 	struct layer_state bl; /* efecto fijo */
 	struct layer_state ml; /* momento */
 	long mfx[COMBO];       /* combo del momento en curso */
+	volatile long mkind;   /* momento en curso (sus ajustes) */
 	bool was_active;       /* para "solo en directo" */
 	float time;            /* reloj del efecto */
 
@@ -159,9 +161,15 @@ static void send_cmd(struct efx *f, long cmd)
 	efx_atomic_set_long(&f->cmd, cmd);
 }
 
-static void ctrl_key(char *buf, size_t n, const struct efx_effect_def *d, const struct efx_ctrl *c)
+/* pre: "" para el efecto fijo, "m_<momento>_" para los ajustes de cada momento */
+static void ctrl_key(char *buf, size_t n, const char *pre, const struct efx_effect_def *d, const struct efx_ctrl *c)
 {
-	snprintf(buf, n, "%s_%s", d->id, c->key);
+	snprintf(buf, n, "%s%s_%s", pre, d->id, c->key);
+}
+
+static void moment_prefix(int k, char *buf, size_t n)
+{
+	snprintf(buf, n, "m_%s_", efx_moment_ids[k]);
 }
 
 static long clamp_fx(long long e)
@@ -169,14 +177,14 @@ static long clamp_fx(long long e)
 	return (e >= 0 && e < EFX_COUNT) ? (long)e : -1;
 }
 
-static void read_vals(obs_data_t *s, int e, struct efx_vals *out)
+static void read_vals(obs_data_t *s, const char *pre, int e, struct efx_vals *out)
 {
 	const struct efx_effect_def *d = &efx_effects[e];
 	struct efx_vals v = {{0}};
 	for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++) {
 		const struct efx_ctrl *c = &d->ctrls[i];
-		char key[64];
-		ctrl_key(key, sizeof(key), d, c);
+		char key[96];
+		ctrl_key(key, sizeof(key), pre, d, c);
 		if (c->type == EFX_COLORPICK) {
 			uint32_t col = (uint32_t)obs_data_get_int(s, key);
 			float *dst = c->slot == EFX_SLOT_COLA ? v.colA : c->slot == EFX_SLOT_COLB ? v.colB : NULL;
@@ -198,7 +206,7 @@ static void read_vals(obs_data_t *s, int e, struct efx_vals *out)
 			v.p[c->slot] = val;
 	}
 	if (d->derive)
-		d->derive(s, &v);
+		d->derive(s, pre, &v);
 	*out = v;
 }
 
@@ -219,7 +227,13 @@ static void efx_update(void *data, obs_data_t *s)
 {
 	struct efx *f = data;
 	for (int e = 0; e < EFX_COUNT; e++)
-		read_vals(s, e, &f->vals[e]); /* unos pocos floats: como mucho, un fotograma a medias */
+		read_vals(s, "", e, &f->vals[e]); /* unos pocos floats: como mucho, un fotograma a medias */
+	for (int k = 0; k < EFX_M_COUNT; k++) {
+		char pre[48];
+		moment_prefix(k, pre, sizeof(pre));
+		for (int e = 0; e < EFX_COUNT; e++)
+			read_vals(s, pre, e, &f->mvals[k][e]);
+	}
 	char key[64];
 	for (int i = 0; i < COMBO; i++) {
 		base_keys(i, key, sizeof(key));
@@ -396,6 +410,7 @@ static void fire_moment(struct efx *f, int k, const char *why, float score)
 {
 	obs_source_t *parent = obs_filter_get_parent(f->ctx);
 	bool any = false;
+	f->mkind = k;
 	for (int i = 0; i < COMBO; i++) {
 		f->mfx[i] = f->kind_fx[k][i];
 		any |= f->mfx[i] >= 0;
@@ -779,7 +794,8 @@ static gs_texture_t *get_texture(struct efx *f, long e)
 	return f->tex[e];
 }
 
-static void set_layer_params(struct efx *f, gs_effect_t *e, long idx, float level, uint32_t cx, uint32_t cy)
+static void set_layer_params(struct efx *f, gs_effect_t *e, long idx, const struct efx_vals *vp, float level,
+			     uint32_t cx, uint32_t cy)
 {
 	struct vec2 size;
 	vec2_set(&size, (float)cx, (float)cy);
@@ -788,7 +804,7 @@ static void set_layer_params(struct efx *f, gs_effect_t *e, long idx, float leve
 		gs_effect_set_vec2(p, &size);
 	set_float(e, "nivel", level);
 	set_float(e, "tiempo", f->time);
-	struct efx_vals v = f->vals[idx];
+	struct efx_vals v = *vp;
 	set_float(e, "p0", v.p[0]);
 	set_float(e, "p1", v.p[1]);
 	set_float(e, "p2", v.p[2]);
@@ -828,6 +844,7 @@ static void draw_box(struct efx *f, uint32_t cx, uint32_t cy)
 
 struct layer {
 	long idx;
+	const struct efx_vals *v;
 	float level;
 	gs_effect_t *e;
 };
@@ -851,8 +868,12 @@ static void efx_render(void *data, gs_effect_t *unused)
 			for (int i = 0; i < COMBO; i++) {
 				long idx = pass == 0 ? f->base[i] : f->mfx[i];
 				gs_effect_t *e = idx >= 0 ? get_effect(f, idx) : NULL;
-				if (e)
-					layers[n++] = (struct layer){idx, level, e};
+				if (!e)
+					continue;
+				long mk = f->mkind;
+				const struct efx_vals *v = pass == 0 || mk < 0 || mk >= EFX_M_COUNT ? &f->vals[idx]
+												  : &f->mvals[mk][idx];
+				layers[n++] = (struct layer){idx, v, level, e};
 			}
 		}
 	}
@@ -869,7 +890,7 @@ static void efx_render(void *data, gs_effect_t *unused)
 
 	if (n == 1) {
 		if (obs_source_process_filter_begin(f->ctx, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING)) {
-			set_layer_params(f, layers[0].e, layers[0].idx, layers[0].level, cx, cy);
+			set_layer_params(f, layers[0].e, layers[0].idx, layers[0].v, layers[0].level, cx, cy);
 			/* los shaders devuelven alfa premultiplicado: asi lo semitransparente
 			 * (holograma, bordes del CRT) se mezcla bien con lo que hay detras */
 			gs_blend_state_push();
@@ -914,7 +935,7 @@ static void efx_render(void *data, gs_effect_t *unused)
 	for (int i = 0; i < n && tex; i++) {
 		bool last = i == n - 1;
 		gs_effect_t *e = layers[i].e;
-		set_layer_params(f, e, layers[i].idx, layers[i].level, cx, cy);
+		set_layer_params(f, e, layers[i].idx, layers[i].v, layers[i].level, cx, cy);
 		gs_effect_set_texture(gs_effect_get_param_by_name(e, "image"), tex);
 		gs_blend_state_push();
 		if (last) {
@@ -960,6 +981,7 @@ static void *efx_create(obs_data_t *s, obs_source_t *ctx)
 	for (int k = 0; k < EFX_M_COUNT; k++)
 		f->ks[k].armed = true;
 	f->mfx[0] = f->mfx[1] = f->mfx[2] = -1;
+	f->mkind = -1;
 	f->plist_ver = -1;
 	f->pend_kind = -1;
 	efx_update(f, s);
@@ -1007,20 +1029,28 @@ static void efx_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "efecto", -1);
 	obs_data_set_default_int(s, "efecto_2", -1);
 	obs_data_set_default_int(s, "efecto_3", -1);
-	for (int e = 0; e < EFX_COUNT; e++) {
-		const struct efx_effect_def *d = &efx_effects[e];
-		for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++) {
-			const struct efx_ctrl *c = &d->ctrls[i];
-			char key[64];
-			ctrl_key(key, sizeof(key), d, c);
-			if (c->type == EFX_SLIDER)
-				obs_data_set_default_double(s, key, c->def);
-			else if (c->type == EFX_BOOL)
-				obs_data_set_default_bool(s, key, c->def != 0.0);
-			else
-				obs_data_set_default_int(s, key, (long long)(uint32_t)c->def);
+	for (int k = -1; k < EFX_M_COUNT; k++) {
+		char pre[48] = "";
+		if (k >= 0)
+			moment_prefix(k, pre, sizeof(pre));
+		for (int e = 0; e < EFX_COUNT; e++) {
+			const struct efx_effect_def *d = &efx_effects[e];
+			for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++) {
+				const struct efx_ctrl *c = &d->ctrls[i];
+				char key[96];
+				ctrl_key(key, sizeof(key), pre, d, c);
+				if (c->type == EFX_SLIDER)
+					obs_data_set_default_double(s, key, c->def);
+				else if (c->type == EFX_BOOL)
+					obs_data_set_default_bool(s, key, c->def != 0.0);
+				else
+					obs_data_set_default_int(s, key, (long long)(uint32_t)c->def);
+			}
 		}
 	}
+	/* de serie: holograma rojo al perder (azul al ganar) */
+	obs_data_set_default_int(s, "m_ronda_perdida_holograma_color", 1);
+	obs_data_set_default_int(s, "m_derrota_holograma_color", 1);
 	obs_data_set_default_int(s, "entrada_ms", 400);
 	obs_data_set_default_int(s, "salida_ms", 400);
 	obs_data_set_default_double(s, "disparo_s", 2.0);
@@ -1139,7 +1169,7 @@ static bool btn_fav_save(obs_properties_t *props, obs_property_t *p, void *data)
 		any = true;
 		const struct efx_effect_def *d = &efx_effects[e];
 		for (int c = 0; c < EFX_MAX_CTRLS && d->ctrls[c].key; c++) {
-			ctrl_key(key, sizeof(key), d, &d->ctrls[c]);
+			ctrl_key(key, sizeof(key), "", d, &d->ctrls[c]);
 			if (d->ctrls[c].type == EFX_SLIDER)
 				obs_data_set_double(aj, key, obs_data_get_double(s, key));
 			else if (d->ctrls[c].type == EFX_BOOL)
@@ -1510,6 +1540,29 @@ static void set_preview(obs_properties_t *props, obs_data_t *s)
 	bfree(url);
 }
 
+/* muestra u oculta los ajustes de un efecto (con su titulo si es de un momento);
+ * los que dependen de otro (p. ej. color propio del holograma) solo si toca */
+static void show_effect_ctrls(obs_properties_t *props, obs_data_t *s, const char *pre, int e, bool show)
+{
+	const struct efx_effect_def *d = &efx_effects[e];
+	char key[96];
+	if (*pre) {
+		snprintf(key, sizeof(key), "%s%s__titulo", pre, d->id);
+		obs_property_set_visible(obs_properties_get(props, key), show);
+	}
+	for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++) {
+		const struct efx_ctrl *c = &d->ctrls[i];
+		bool vis = show;
+		if (vis && c->visible_if) {
+			char dep[96];
+			snprintf(dep, sizeof(dep), "%s%s_%s", pre, d->id, c->visible_if);
+			vis = obs_data_get_int(s, dep) == c->visible_val;
+		}
+		ctrl_key(key, sizeof(key), pre, d, c);
+		obs_property_set_visible(obs_properties_get(props, key), vis);
+	}
+}
+
 /* que se ve: ajustes de los efectos en uso, combos, asistente... */
 static bool refresh_visibility(obs_properties_t *props, obs_property_t *p, obs_data_t *s)
 {
@@ -1535,15 +1588,12 @@ static bool refresh_visibility(obs_properties_t *props, obs_property_t *p, obs_d
 	for (int k = 0; k < EFX_M_COUNT; k++) {
 		kind_key(k, "", key, sizeof(key));
 		obs_property_set_visible(obs_properties_get(props, key), mom);
-		bool on = obs_data_get_bool(s, key);
 		long a = -1, b = -1;
 		for (int i = 0; i < COMBO; i++) {
 			char sfx[16];
 			snprintf(sfx, sizeof(sfx), "_ef%d", i + 1);
 			kind_key(k, sfx, key, sizeof(key));
 			long e = clamp_fx(obs_data_get_int(s, key));
-			if (mom && on && e >= 0)
-				used[e] = true;
 			if (i == 0)
 				a = e;
 			if (i == 1)
@@ -1553,6 +1603,20 @@ static bool refresh_visibility(obs_properties_t *props, obs_property_t *p, obs_d
 		obs_property_set_visible(obs_properties_get(props, key), a >= 0);
 		kind_key(k, "_ef3", key, sizeof(key));
 		obs_property_set_visible(obs_properties_get(props, key), a >= 0 && b >= 0);
+		/* ajustes propios de este momento: los de sus efectos elegidos */
+		bool mine[EFX_COUNT] = {false};
+		for (int i = 0; i < COMBO; i++) {
+			char sfx[16];
+			snprintf(sfx, sizeof(sfx), "_ef%d", i + 1);
+			kind_key(k, sfx, key, sizeof(key));
+			long e = clamp_fx(obs_data_get_int(s, key));
+			if (e >= 0 && (i == 0 || (i == 1 && a >= 0) || (i == 2 && a >= 0 && b >= 0)))
+				mine[e] = true;
+		}
+		char pre[48];
+		moment_prefix(k, pre, sizeof(pre));
+		for (int e = 0; e < EFX_COUNT; e++)
+			show_effect_ctrls(props, s, pre, e, mine[e]);
 	}
 
 	for (int e = 0; e < EFX_COUNT; e++) {
@@ -1560,16 +1624,7 @@ static bool refresh_visibility(obs_properties_t *props, obs_property_t *p, obs_d
 		char g[64];
 		snprintf(g, sizeof(g), "g_%s", d->id);
 		obs_property_set_visible(obs_properties_get(props, g), used[e]);
-		/* controles que dependen de otro (p. ej. color propio del holograma) */
-		for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++) {
-			const struct efx_ctrl *c = &d->ctrls[i];
-			if (!c->visible_if)
-				continue;
-			char dep[64];
-			ctrl_key(key, sizeof(key), d, c);
-			snprintf(dep, sizeof(dep), "%s_%s", d->id, c->visible_if);
-			obs_property_set_visible(obs_properties_get(props, key), obs_data_get_int(s, dep) == c->visible_val);
-		}
+		show_effect_ctrls(props, s, "", e, true);
 	}
 
 	/* asistente: el nombre y el ejecutable solo para un perfil nuevo */
@@ -1581,10 +1636,10 @@ static bool refresh_visibility(obs_properties_t *props, obs_property_t *p, obs_d
 	return true;
 }
 
-static void add_ctrl(obs_properties_t *g, const struct efx_effect_def *d, const struct efx_ctrl *c)
+static void add_ctrl(obs_properties_t *g, const char *pre, const struct efx_effect_def *d, const struct efx_ctrl *c)
 {
-	char key[64];
-	ctrl_key(key, sizeof(key), d, c);
+	char key[96];
+	ctrl_key(key, sizeof(key), pre, d, c);
 	obs_property_t *p = NULL;
 	switch (c->type) {
 	case EFX_SLIDER:
@@ -1756,6 +1811,20 @@ static obs_properties_t *efx_properties(void *data)
 		obs_property_t *du = obs_properties_add_float_slider(kg, key, obs_module_text("Momento.Duracion"), 0.5,
 								     30.0, 0.5);
 		obs_property_float_set_suffix(du, " s");
+		/* ajustes propios de los efectos de este momento (colores, etc.) */
+		char pre[48];
+		moment_prefix(k, pre, sizeof(pre));
+		for (int e = 0; e < EFX_COUNT; e++) {
+			const struct efx_effect_def *d = &efx_effects[e];
+			char tk[96];
+			snprintf(tk, sizeof(tk), "%s%s__titulo", pre, d->id);
+			struct dstr tt = {0};
+			dstr_printf(&tt, obs_module_text("Momento.AjustesDe"), obs_module_text(d->name_key));
+			obs_properties_add_text(kg, tk, tt.array, OBS_TEXT_INFO);
+			dstr_free(&tt);
+			for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++)
+				add_ctrl(kg, pre, d, &d->ctrls[i]);
+		}
 		kind_key(k, "_probar", key, sizeof(key));
 		obs_properties_add_button2(kg, key, obs_module_text("Momento.Probar"), test_btns[k], data);
 		kind_key(k, "", key, sizeof(key));
@@ -1771,7 +1840,7 @@ static obs_properties_t *efx_properties(void *data)
 		const struct efx_effect_def *d = &efx_effects[e];
 		obs_properties_t *g = obs_properties_create();
 		for (int i = 0; i < EFX_MAX_CTRLS && d->ctrls[i].key; i++)
-			add_ctrl(g, d, &d->ctrls[i]);
+			add_ctrl(g, "", d, &d->ctrls[i]);
 		char gid[64];
 		snprintf(gid, sizeof(gid), "g_%s", d->id);
 		struct dstr t = {0};

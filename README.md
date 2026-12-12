@@ -36,7 +36,7 @@ Descarga el paquete de tu sistema desde [Releases](https://github.com/DarthPoti/
 
 1. Pon el filtro en la fuente del juego (o en la cámara, y elige el juego en **Fuente que vigila**).
 2. En **Juego** elige el tuyo o deja **Automático**.
-3. En cada momento (ronda ganada, ronda perdida, victoria, derrota) marca la casilla, elige el efecto o combo y la duración. Pulsa **▶ Probar este momento** para verlo.
+3. En cada momento (ronda ganada, ronda perdida, victoria, derrota) marca la casilla, elige el efecto o combo y la duración. Debajo salen los ajustes de esos efectos solo para ese momento (por ejemplo, holograma verde al ganar y rojo al perder). Pulsa **▶ Probar este momento** para verlo.
 
 Para otro juego o idioma: **Crea tus propios momentos** › nombre del juego › momento › ajusta el recuadro sobre un texto que solo salga en ese momento › **📸 Capturar ahora** (2 o 3 veces en partidas distintas). Comparte tu perfil con **Exportar** y **Importar**.
 

@@ -3,6 +3,8 @@
 ## 1.1.0-beta.3 - sin publicar
 
 - Fuera el momento «te matan»: los momentos son ronda ganada, ronda perdida, victoria y derrota de partida.
+- **Ajustes propios en cada momento:** dentro de cada momento salen los ajustes de sus efectos (colores, intensidad...), aparte de los del efecto fijo. Por ejemplo, holograma verde al ganar y rojo al perder. De serie, el holograma sale rojo en ronda perdida y derrota.
+- Holograma: nuevo color **Verde**, además de azul, rojo y personalizado.
 
 ## 1.1.0-beta.2 - 2026-12-11 (prueba, no publicada: va dentro de la beta.3)
 

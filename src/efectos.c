@@ -6,25 +6,34 @@
  * Cada efecto tiene pocos controles "humanos". Aqui se dice que controles
  * tiene, sus valores por defecto y en que uniform del shader acaban.
  */
+#include <stdio.h>
 #include "efectotronfx.h"
 
 /* Holograma gama Tron (diseno de Patricia): azul o rojo de la marca, o un
  * color propio; el tono claro sale del base aclarado un 45 %. */
-static void holo_derive(obs_data_t *s, struct efx_vals *v)
+static void holo_derive(obs_data_t *s, const char *pre, struct efx_vals *v)
 {
-	static const float base[2][3] = {{0x3E / 255.f, 0x8F / 255.f, 0xD6 / 255.f},
-					 {0xCF / 255.f, 0x46 / 255.f, 0x55 / 255.f}};
-	static const float brillo[2][3] = {{0x8C / 255.f, 0xBF / 255.f, 0xFF / 255.f},
-					   {0xFF / 255.f, 0x9A / 255.f, 0xA4 / 255.f}};
-	long long c = obs_data_get_int(s, "holograma_color");
-	if (c == 0 || c == 1) {
+	/* 0 azul, 1 rojo, 2 personalizado, 3 verde */
+	static const float base[4][3] = {{0x3E / 255.f, 0x8F / 255.f, 0xD6 / 255.f},
+					 {0xCF / 255.f, 0x46 / 255.f, 0x55 / 255.f},
+					 {0},
+					 {0x3E / 255.f, 0xC9 / 255.f, 0x6E / 255.f}};
+	static const float brillo[4][3] = {{0x8C / 255.f, 0xBF / 255.f, 0xFF / 255.f},
+					   {0xFF / 255.f, 0x9A / 255.f, 0xA4 / 255.f},
+					   {0},
+					   {0x9C / 255.f, 0xFF / 255.f, 0xBE / 255.f}};
+	char key[96];
+	snprintf(key, sizeof(key), "%sholograma_color", pre);
+	long long c = obs_data_get_int(s, key);
+	if (c == 0 || c == 1 || c == 3) {
 		for (int i = 0; i < 3; i++) {
 			v->colA[i] = base[c][i];
 			v->colB[i] = brillo[c][i];
 		}
 		return;
 	}
-	uint32_t col = (uint32_t)obs_data_get_int(s, "holograma_personal");
+	snprintf(key, sizeof(key), "%sholograma_personal", pre);
+	uint32_t col = (uint32_t)obs_data_get_int(s, key);
 	float rgb[3] = {(col & 0xFF) / 255.f, ((col >> 8) & 0xFF) / 255.f, ((col >> 16) & 0xFF) / 255.f};
 	for (int i = 0; i < 3; i++) {
 		v->colA[i] = rgb[i];
@@ -51,7 +60,7 @@ const struct efx_effect_def efx_effects[EFX_COUNT] = {
 			  {"brillo", "C.Brillo", EFX_SLIDER, 40, 2},
 			  {"tinte_color", "C.ColorTinte", EFX_COLORPICK, 0xFFF0D8B4, EFX_SLOT_COLA}}},
 	[EFX_HOLOGRAMA] = {"holograma", "Efecto.Holograma",
-			   {{"color", "C.Color", EFX_LIST, 0, -1, {"C.Azul", "C.Rojo", "C.Personal"}},
+			   {{"color", "C.Color", EFX_LIST, 0, -1, {"C.Azul", "C.Rojo", "C.Personal", "C.VerdeHolo"}},
 			    {"personal", "C.ColorPersonal", EFX_COLORPICK, 0xFFD68F3E, -1, {NULL}, "color", 2},
 			    {"parpadeo", "C.Parpadeo", EFX_SLIDER, 40, 0},
 			    {"lineas", "C.Lineas", EFX_SLIDER, 60, 1},

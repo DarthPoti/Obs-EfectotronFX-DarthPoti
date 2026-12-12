@@ -49,8 +49,8 @@ enum efx_cmd {
 #define MID_H (EFX_AN_H * 2)
 
 /* duracion y efecto de serie de cada momento */
-static const int moment_def_effect[EFX_M_COUNT] = {EFX_GLITCH, EFX_COLOR, EFX_VINETA, EFX_HOLOGRAMA, EFX_VHS};
-static const double moment_def_dur[EFX_M_COUNT] = {2.0, 2.0, 2.0, 5.0, 5.0};
+static const int moment_def_effect[EFX_M_COUNT] = {EFX_COLOR, EFX_VINETA, EFX_HOLOGRAMA, EFX_VHS};
+static const double moment_def_dur[EFX_M_COUNT] = {2.0, 2.0, 5.0, 5.0};
 
 struct layer_state {
 	bool target;     /* true = activo */
@@ -1641,9 +1641,7 @@ BTN_TEST(0)
 BTN_TEST(1)
 BTN_TEST(2)
 BTN_TEST(3)
-BTN_TEST(4)
-static obs_property_clicked_t const test_btns[EFX_M_COUNT] = {btn_test_0, btn_test_1, btn_test_2, btn_test_3,
-							      btn_test_4};
+static obs_property_clicked_t const test_btns[EFX_M_COUNT] = {btn_test_0, btn_test_1, btn_test_2, btn_test_3};
 
 struct enum_ctx {
 	obs_property_t *list;

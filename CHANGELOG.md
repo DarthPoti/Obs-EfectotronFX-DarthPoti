@@ -1,6 +1,10 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
-## 1.1.0-beta.2 - 2026-12-11 (prueba, sin publicar)
+## 1.1.0-beta.3 - sin publicar
+
+- Fuera el momento «te matan»: los momentos son ronda ganada, ronda perdida, victoria y derrota de partida.
+
+## 1.1.0-beta.2 - 2026-12-11 (prueba, no publicada: va dentro de la beta.3)
 
 - **Arreglo importante en Windows:** la 1.1.0-beta.1 no cargaba en OBS 33 para Windows (pedía a obs.dll una función que OBS no tiene). Ahora carga. En Mac y Linux no cambia nada.
 

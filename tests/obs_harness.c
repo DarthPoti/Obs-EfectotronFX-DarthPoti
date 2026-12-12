@@ -466,7 +466,7 @@ int main(int argc, char **argv)
 		obs_data_set_string(s, "juego", "otro"); /* que no salte mientras se captura */
 		obs_data_set_string(s, "cap_perfil", "");
 		obs_data_set_string(s, "cap_nombre", "Juego de prueba");
-		obs_data_set_int(s, "cap_momento", 1); /* ronda ganada */
+		obs_data_set_int(s, "cap_momento", 0); /* ronda ganada */
 		obs_data_set_double(s, "cap_x", 40.0);
 		obs_data_set_double(s, "cap_y", 40.0);
 		obs_data_set_double(s, "cap_w", 20.0);

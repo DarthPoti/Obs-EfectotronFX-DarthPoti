@@ -6,7 +6,7 @@
 - **Ajustes propios en cada momento:** dentro de cada momento salen los ajustes de sus efectos (colores, intensidad...), aparte de los del efecto fijo. Por ejemplo, holograma verde al ganar y rojo al perder. De serie, el holograma sale rojo en ronda perdida y derrota.
 - Holograma: nuevo color **Verde**, además de azul, rojo y personalizado.
 
-## 1.1.0-beta.2 - 2026-12-11 (prueba, no publicada: va dentro de la beta.3)
+## 1.1.0-beta.2 - 2026-12-14
 
 - **Arreglo importante en Windows:** la 1.1.0-beta.1 no cargaba en OBS 33 para Windows (pedía a obs.dll una función que OBS no tiene). Ahora carga. En Mac y Linux no cambia nada.
 

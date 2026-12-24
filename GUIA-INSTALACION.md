@@ -9,7 +9,7 @@ Necesitas OBS Studio 30 o superior. Cierra OBS antes de instalar.
 3. El instalador encuentra la carpeta de OBS solo. Si OBS está abierto, te pedirá que lo cierres.
 4. Abre OBS. En Herramientas › CodePoti › EfectotronFX verás la guía, las novedades y «Buscar actualizaciones».
 
-**A mano (zip):** copia el contenido de `obs-plugins` y `data` del zip dentro de la carpeta de OBS (normalmente `C:\Program Files\obs-studio`).
+**A mano (zip):** copia el contenido de `obs-plugins` y `data` del zip dentro de la carpeta de OBS (normalmente `C:\Program Files\obs-studio`). Vale hasta OBS 33; para OBS 34 usa el instalador, que ya instala en la carpeta nueva.
 
 **Desinstalar:** Configuración de Windows › Aplicaciones › «EfectotronFX by DarthPoti».
 
@@ -51,7 +51,7 @@ Se instala en `~/.config/obs-studio/plugins/efectotronfx`. Para OBS instalado co
 
 ## Primer uso
 
-La primera vez que abras OBS aparecerá una guía de 5 pasos. Puedes volver a verla en Herramientas › CodePoti › EfectotronFX › Guía de uso.
+La primera vez que abras OBS aparecerá una guía de 8 pasos. Puedes volver a verla en Herramientas › CodePoti › EfectotronFX › Guía de uso.
 
 1. Clic derecho en la fuente (o la escena) › Filtros › + › **EfectotronFX by DarthPoti**.
 2. Elige el **efecto** y ajusta sus tres controles.

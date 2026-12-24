@@ -94,6 +94,30 @@ jobs:
           if ($h -eq [IntPtr]::Zero) { Write-Error "no carga: error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"; exit 1 }
           Write-Host "efectotronfx.dll carga con la obs.dll de OBS 33.0.1"
 
+  windows-instalador:
+    # el instalador que se publica, en un Windows real con OBS 32 y OBS 33 oficiales:
+    # carpetas, limpieza de la copia antigua, portátil, desinstalar y carga en OBS
+    needs: [windows]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: paquete
+      - name: Probar el instalador
+        shell: pwsh
+        run: tests/instalador/probar.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prueba-instalador
+          path: prueba/*.txt
+          if-no-files-found: ignore
+
   linux:
     runs-on: ubuntu-24.04
     steps:

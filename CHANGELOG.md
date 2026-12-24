@@ -1,10 +1,11 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
-## 1.1.0-beta.3 - sin publicar
+## 1.1.0-beta.3 - 2026-12-24
 
 - Fuera el momento «te matan»: los momentos son ronda ganada, ronda perdida, victoria y derrota de partida.
 - **Ajustes propios en cada momento:** dentro de cada momento salen los ajustes de sus efectos (colores, intensidad...), aparte de los del efecto fijo. Por ejemplo, holograma verde al ganar y rojo al perder. De serie, el holograma sale rojo en ronda perdida y derrota.
 - Holograma: nuevo color **Verde**, además de azul, rojo y personalizado.
+- **Instalador de Windows preparado para OBS 34:** instala en la carpeta nueva de plugins de OBS, sigue funcionando en OBS 30 a 33, quita la copia antigua y tiene opción para OBS portátil.
 
 ## 1.1.0-beta.2 - 2026-12-14
 

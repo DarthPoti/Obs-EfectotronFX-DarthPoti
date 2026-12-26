@@ -19,8 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *const efx_moment_ids[EFX_M_COUNT] = {"muerte", "ronda_ganada", "ronda_perdida", "victoria", "derrota"};
-const char *const efx_moment_text[EFX_M_COUNT] = {"Momento.Muerte", "Momento.RondaGanada", "Momento.RondaPerdida",
+const char *const efx_moment_ids[EFX_M_COUNT] = {"ronda_ganada", "ronda_perdida", "victoria", "derrota"};
+const char *const efx_moment_text[EFX_M_COUNT] = {"Momento.RondaGanada", "Momento.RondaPerdida",
 						  "Momento.Victoria", "Momento.Derrota"};
 
 #define MAX_PROFILES 64

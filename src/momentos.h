@@ -11,15 +11,14 @@
 #include "detector.h"
 
 enum efx_moment_kind {
-	EFX_M_MUERTE = 0,
-	EFX_M_RONDA_GANADA,
+	EFX_M_RONDA_GANADA = 0,
 	EFX_M_RONDA_PERDIDA,
 	EFX_M_VICTORIA,
 	EFX_M_DERROTA,
 	EFX_M_COUNT
 };
 
-extern const char *const efx_moment_ids[EFX_M_COUNT];  /* "muerte"... */
+extern const char *const efx_moment_ids[EFX_M_COUNT];  /* "ronda_ganada"... */
 extern const char *const efx_moment_text[EFX_M_COUNT]; /* clave de texto */
 
 #define EFX_MAX_REFS 8

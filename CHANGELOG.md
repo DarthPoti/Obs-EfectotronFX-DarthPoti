@@ -1,6 +1,6 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
-## 1.1.0-beta.3 - 2026-12-24
+## 1.1.0-beta.3 - 2026-12-26
 
 - Fuera el momento «te matan»: los momentos son ronda ganada, ronda perdida, victoria y derrota de partida.
 - **Ajustes propios en cada momento:** dentro de cada momento salen los ajustes de sus efectos (colores, intensidad...), aparte de los del efecto fijo. Por ejemplo, holograma verde al ganar y rojo al perder. De serie, el holograma sale rojo en ronda perdida y derrota.

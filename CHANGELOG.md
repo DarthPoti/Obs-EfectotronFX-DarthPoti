@@ -1,5 +1,10 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
+## 1.1.0-beta.4 - 2026-12-31
+
+- **Momentos del juego, texto corregido:** el panel y el README decían que es seguro con los antitrampas, y eso no lo podemos garantizar. Ahora dicen solo lo que hace el plugin: mira la imagen y nunca lee la memoria del juego. El funcionamiento no cambia.
+- Nombre con los colores de la gama Tron en la portada, el instalador de Windows y la guía.
+
 ## 1.1.0-beta.3 - 2026-12-26
 
 - Fuera el momento «te matan»: los momentos son ronda ganada, ronda perdida, victoria y derrota de partida.

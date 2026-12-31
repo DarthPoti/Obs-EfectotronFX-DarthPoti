@@ -56,7 +56,7 @@ def page(body):
 
 def e(s): return html.escape(s)
 def wordmark(size):
-    return f'<span class="osw" style="font-size:{size}px;font-weight:bold;letter-spacing:2px">EFECTOTRON<span style="color:{BLUE}">FX</span></span>'
+    return f'<span class="osw" style="font-size:{size}px;font-weight:bold;letter-spacing:2px">EFECTO<span style="color:{BLUE}">TRON</span><span style="color:{RED}">FX</span></span>'
 def chk(on=True):
     return f'<span class="check" style="background:{BLUE if on else "#2b3542"};border:1px solid {BLUE if on else "#4a5563"}">{"✓" if on else ""}</span>'
 def combo(v, w=170):

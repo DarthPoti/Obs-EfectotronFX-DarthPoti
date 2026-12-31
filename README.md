@@ -15,7 +15,7 @@ Gratis y de código abierto: una alternativa gratuita a StreamFX y a los packs d
 - **Disparo**: el efecto entra, dura el tiempo elegido (2 s por defecto, en total) y se va solo.
 - **Atajos de teclado** y **Stream Deck** (disparo, activar, desactivar, alternar).
 - **Solo en directo**: se activa al pasar a directo la escena con esa fuente.
-- **Momentos del juego**: el efecto salta solo al ganar o perder una ronda o la partida. Mira la imagen de la fuente del juego 5 veces por segundo; **nunca lee la memoria del juego**, así que es seguro con los antitrampas.
+- **Momentos del juego**: el efecto salta solo al ganar o perder una ronda o la partida. Mira la imagen de la fuente del juego 5 veces por segundo; **nunca lee la memoria del juego**.
 - Perfil de ejemplo de **Valorant** (juego en español) y asistente para **crear perfiles de cualquier juego**, que se exportan e importan.
 - **Combos** de hasta 3 efectos y **★ Favoritos**.
 - Si un efecto falla, la imagen pasa tal cual: **nunca rompe OBS**.

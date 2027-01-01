@@ -345,6 +345,21 @@ static bool launch_allowed(struct efx *f, const char *what)
 	return true;
 }
 
+/* avisa a los demas plugins by DarthPoti (DuoQ lo comenta en el chat). La
+ * señal la declara DuoQ: si no esta instalado, OBS la ignora */
+static void avisar(const char *accion, const char *detalle)
+{
+	struct calldata cd;
+	calldata_init(&cd);
+	calldata_set_string(&cd, "plugin", "EfectotronFX");
+	calldata_set_string(&cd, "accion", accion);
+	calldata_set_string(&cd, "usuario", "");
+	calldata_set_string(&cd, "detalle", detalle ? detalle : "");
+	calldata_set_int(&cd, "cantidad", 1);
+	signal_handler_signal(obs_get_signal_handler(), "codepoti_accion", &cd);
+	calldata_free(&cd);
+}
+
 static void apply_cmd(struct efx *f, long cmd)
 {
 	struct layer_state *l = &f->bl;
@@ -368,6 +383,7 @@ static void apply_cmd(struct efx *f, long cmd)
 	case CMD_SHOT: {
 		if (!launch_allowed(f, "disparo"))
 			break;
+		avisar("efecto_lanzado", obs_source_get_name(f->ctx));
 		/* la duracion es la total: entrada + tiempo activo + salida */
 		float active = f->shot_s - f->in_s - f->out_s;
 		l->target = true;
@@ -418,9 +434,14 @@ static void fire_moment(struct efx *f, int k, const char *why, float score)
 	blog(LOG_INFO, "[EfectotronFX] '%s': momento %s (%s, parecido %.2f)%s",
 	     parent ? obs_source_get_name(parent) : "?", efx_moment_ids[k], why, score,
 	     any ? "" : " sin efecto elegido");
+	/* el momento ha pasado aunque no tenga efecto: un ensayo no cuenta */
+	if (!any && strcmp(why, "prueba") != 0)
+		avisar(efx_moment_ids[k], "");
 	/* el boton "Probar" siempre funciona */
 	if (!any || (strcmp(why, "prueba") != 0 && !launch_allowed(f, efx_moment_ids[k])))
 		return;
+	if (strcmp(why, "prueba") != 0)
+		avisar(efx_moment_ids[k], "");
 	float active = f->kind_dur[k] - f->in_s - f->out_s;
 	f->ml.target = true;
 	f->ml.shot_left = active > 0.02f ? active : 0.02f;

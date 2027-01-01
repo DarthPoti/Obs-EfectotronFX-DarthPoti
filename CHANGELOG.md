@@ -1,5 +1,9 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
+## 1.1.0-beta.4 - sin publicar
+
+- EfectotronFX avisa a los demás plugins by DarthPoti cuando reconoce un momento (ronda ganada, ronda perdida, victoria, derrota) o lanzas un efecto. DuoQ, el bot de chat, puede comentarlo solo.
+
 ## 1.1.0-beta.3 - sin publicar
 
 - Fuera el momento «te matan»: los momentos son ronda ganada, ronda perdida, victoria y derrota de partida.

@@ -498,6 +498,8 @@ int main(int argc, char **argv)
 		obs_data_set_int(cs, "color", 0xFF808080);
 		obs_source_update(fondo, cs);
 		obs_data_release(cs);
+		/* la muestra en camino aun tiene el dibujo: que se vacie antes de activar el perfil */
+		os_sleep_ms(300);
 		s = obs_data_create();
 		obs_data_set_string(s, "juego", "juego-de-prueba");
 		obs_source_update(f, s);

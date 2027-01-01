@@ -1,5 +1,13 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
+## 1.1.0-beta.5 - sin publicar
+
+- **Los efectos de los momentos saltan mucho antes.** El de ronda ganada o perdida sale en cuanto aparece el cartel: antes esperaba 5 segundos por si era la última ronda. Los de victoria y derrota también salen antes, porque la imagen se mira 15 veces por segundo en lugar de 5.
+- **Última ronda:** sale el efecto de ronda y, cuando llega el cartel de la partida, el de victoria o derrota lo sustituye, aunque tengas puesto un tiempo mínimo entre efectos. Si prefieres que en la última ronda salga solo el de la partida, sube «Esperar antes del efecto de ronda» a 5 s.
+- El detector ya no ve los efectos del propio plugin: un efecto en marcha no le tapa el siguiente cartel.
+- Reconocer los carteles gasta bastante menos procesador en cada mirada.
+- EfectotronFX avisa a los demás plugins by DarthPoti cuando reconoce un momento (ronda ganada, ronda perdida, victoria, derrota) o lanzas un efecto. DuoQ, el bot de chat, puede comentarlo solo.
+
 ## 1.1.0-beta.4 - 2026-12-31
 
 - **Momentos del juego, texto corregido:** el panel y el README decían que es seguro con los antitrampas, y eso no lo podemos garantizar. Ahora dicen solo lo que hace el plugin: mira la imagen y nunca lee la memoria del juego. El funcionamiento no cambia.

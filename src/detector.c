@@ -88,6 +88,43 @@ bool efx_ref_from_frame(struct efx_ref *r, const uint8_t *rgba, size_t linesize,
 	return ok;
 }
 
+/* por debajo de esto en la busqueda gruesa no puede ser el cartel */
+#define COARSE_MIN 0.30f
+
+/* correlacion normalizada con la esquina en (x, y), mirando un pixel de cada
+ * step en cada eje. -1 si se sale de la imagen o no hay contraste */
+static float ncc_at(const struct efx_ref *r, const uint8_t *rgba, size_t linesize, int x, int y, int step, float *std)
+{
+	if (x < 0 || y < 0 || x + r->w > EFX_AN_W || y + r->h > EFX_AN_H)
+		return -1.0f;
+	double s = 0, ss = 0, sr = 0, g1 = 0, g2 = 0;
+	size_t n = 0;
+	for (int j = 0; j < r->h; j += step) {
+		const uint8_t *p = rgba + (size_t)(y + j) * linesize + (size_t)x * 4;
+		const float *g = r->gray + (size_t)j * r->w;
+		float ls = 0, lss = 0, lsr = 0, lg = 0, lgg = 0;
+		for (int i = 0; i < r->w; i += step) {
+			float v = luma(p + i * 4);
+			ls += v;
+			lss += v * v;
+			lsr += v * g[i];
+			lg += g[i];
+			lgg += g[i] * g[i];
+			n++;
+		}
+		s += ls;
+		ss += lss;
+		sr += lsr;
+		g1 += lg;
+		g2 += lgg;
+	}
+	double var = ss - s * s / n, gvar = g2 - g1 * g1 / n;
+	if (var < 1e-3 || gvar < 1e-3)
+		return -1.0f;
+	*std = (float)sqrt(var / n);
+	return (float)((sr - s * g1 / n) / sqrt(var * gvar));
+}
+
 float efx_ref_score(const struct efx_ref *r, const uint8_t *rgba, size_t linesize, struct efx_rect rect)
 {
 	if (!r || !r->gray || !rgba)
@@ -98,41 +135,36 @@ float efx_ref_score(const struct efx_ref *r, const uint8_t *rgba, size_t linesiz
 	(void)h;
 	const int tw = r->w, th = r->h;
 	const size_t n = (size_t)tw * th;
-	float best = -1.0f;
+	float best = -1.0f, std = 0.0f, bstd = 0.0f;
 	int bx = 0, by = 0;
-	float bstd = 0.0f;
-	for (int dy = -EFX_AN_MARGIN; dy <= EFX_AN_MARGIN; dy++) {
-		int y = y0 + dy;
-		if (y < 0 || y + th > EFX_AN_H)
-			continue;
-		for (int dx = -EFX_AN_MARGIN; dx <= EFX_AN_MARGIN; dx++) {
-			int x = x0 + dx;
-			if (x < 0 || x + tw > EFX_AN_W)
-				continue;
-			/* correlacion normalizada en una pasada */
-			double s = 0, ss = 0, sr = 0;
-			const float *g = r->gray;
-			for (int j = 0; j < th; j++) {
-				const uint8_t *p = rgba + (size_t)(y + j) * linesize + (size_t)x * 4;
-				for (int i = 0; i < tw; i++, p += 4, g++) {
-					float v = luma(p);
-					s += v;
-					ss += (double)v * v;
-					sr += (double)v * *g;
-				}
-			}
-			double var = ss - s * s / n;
-			if (var < 1e-3)
-				continue;
-			/* sum(g)=0, asi que sum((v-m)*g) = sum(v*g) */
-			float ncc = (float)(sr / (sqrt(var) * r->norm));
-			if (ncc > best) {
-				best = ncc;
-				bx = x;
-				by = y;
-				bstd = (float)sqrt(var / n);
+
+	/* 1) busqueda gruesa: posiciones de 2 en 2 y uno de cada cuatro pixeles */
+	for (int dy = -EFX_AN_MARGIN; dy <= EFX_AN_MARGIN; dy += 2)
+		for (int dx = -EFX_AN_MARGIN; dx <= EFX_AN_MARGIN; dx += 2) {
+			float c = ncc_at(r, rgba, linesize, x0 + dx, y0 + dy, 2, &std);
+			if (c > best) {
+				best = c;
+				bstd = std;
+				bx = x0 + dx;
+				by = y0 + dy;
 			}
 		}
+	/* 2) solo si se parece algo: la mejor posicion y sus vecinas, enteras */
+	if (best >= COARSE_MIN) {
+		const int cx = bx, cy = by;
+		best = -1.0f;
+		for (int y = cy - 1; y <= cy + 1; y++)
+			for (int x = cx - 1; x <= cx + 1; x++) {
+				if (abs(x - x0) > EFX_AN_MARGIN || abs(y - y0) > EFX_AN_MARGIN)
+					continue;
+				float c = ncc_at(r, rgba, linesize, x, y, 1, &std);
+				if (c > best) {
+					best = c;
+					bstd = std;
+					bx = x;
+					by = y;
+				}
+			}
 	}
 	if (best <= 0.0f)
 		return 0.0f;

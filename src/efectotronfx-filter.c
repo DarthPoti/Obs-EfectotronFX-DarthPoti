@@ -44,7 +44,10 @@ enum efx_cmd {
 };
 
 #define COMBO 3
-#define SAMPLE_NS 200000000ULL /* 5 veces por segundo */
+#define SAMPLE_NS 64000000ULL   /* unas 15 veces por segundo */
+#define STAGE_FRAMES 2          /* fotogramas que se le dan a la GPU antes de leer la muestra */
+#define SURE_SCORE 0.90f        /* parecido tan alto que basta una muestra */
+#define REARM_NS 600000000ULL   /* el cartel tiene que faltar este tiempo para rearmarse */
 #define MID_W (EFX_AN_W * 2)
 #define MID_H (EFX_AN_H * 2)
 
@@ -61,7 +64,7 @@ struct layer_state {
 
 struct kind_state {
 	int hits;     /* muestras seguidas por encima del umbral */
-	int misses;   /* muestras seguidas por debajo (para rearmar) */
+	uint64_t miss_ns; /* desde cuando falta el cartel (0 = no falta), para rearmar */
 	bool armed;
 	uint64_t last_ns;
 	float last_score;
@@ -79,6 +82,7 @@ struct efx {
 	gs_texrender_t *tr_mid, *tr_small; /* muestra para el detector */
 	gs_stagesurf_t *stage;
 	bool staged;
+	int staged_age; /* fotogramas desde que se pidio la muestra */
 
 	/* ajustes (los escribe update; el hilo grafico los lee sueltos) */
 	struct efx_vals vals[EFX_COUNT];
@@ -98,6 +102,7 @@ struct efx {
 	volatile bool gap_on;   /* tiempo minimo entre lanzamientos */
 	volatile float gap_s;
 	uint64_t last_launch;   /* hilo grafico */
+	bool last_was_round;    /* lo ultimo lanzado fue un efecto de ronda */
 	volatile bool show_box;
 	struct efx_rect box;
 
@@ -147,6 +152,11 @@ struct efx {
 	obs_hotkey_id hk_on, hk_off, hk_toggle, hk_shot;
 	obs_weak_source_t *hk_parent;
 };
+
+/* hilo grafico: se esta sacando una muestra para un detector. Mientras, los
+ * filtros EfectotronFX dejan pasar la imagen limpia: si no, un efecto en marcha
+ * taparia el cartel siguiente (ronda -> partida) */
+static bool g_sampling;
 
 static const char *efx_name(void *u)
 {
@@ -342,7 +352,23 @@ static bool launch_allowed(struct efx *f, const char *what)
 		return false;
 	}
 	f->last_launch = now;
+	f->last_was_round = false;
 	return true;
+}
+
+/* avisa a los demas plugins by DarthPoti (DuoQ lo comenta en el chat). La
+ * señal la declara DuoQ: si no esta instalado, OBS la ignora */
+static void avisar(const char *accion, const char *detalle)
+{
+	struct calldata cd;
+	calldata_init(&cd);
+	calldata_set_string(&cd, "plugin", "EfectotronFX");
+	calldata_set_string(&cd, "accion", accion);
+	calldata_set_string(&cd, "usuario", "");
+	calldata_set_string(&cd, "detalle", detalle ? detalle : "");
+	calldata_set_int(&cd, "cantidad", 1);
+	signal_handler_signal(obs_get_signal_handler(), "codepoti_accion", &cd);
+	calldata_free(&cd);
 }
 
 static void apply_cmd(struct efx *f, long cmd)
@@ -368,6 +394,7 @@ static void apply_cmd(struct efx *f, long cmd)
 	case CMD_SHOT: {
 		if (!launch_allowed(f, "disparo"))
 			break;
+		avisar("efecto_lanzado", obs_source_get_name(f->ctx));
 		/* la duracion es la total: entrada + tiempo activo + salida */
 		float active = f->shot_s - f->in_s - f->out_s;
 		l->target = true;
@@ -405,6 +432,16 @@ static void step_layer(struct efx *f, struct layer_state *l, float seconds)
 	l->level = efectotronfx_ease((int)f->curve, l->t);
 }
 
+static inline bool is_round(int k)
+{
+	return k == EFX_M_RONDA_GANADA || k == EFX_M_RONDA_PERDIDA;
+}
+
+static inline bool is_match(int k)
+{
+	return k == EFX_M_VICTORIA || k == EFX_M_DERROTA;
+}
+
 /* lanza el combo de un momento como un disparo */
 static void fire_moment(struct efx *f, int k, const char *why, float score)
 {
@@ -418,9 +455,22 @@ static void fire_moment(struct efx *f, int k, const char *why, float score)
 	blog(LOG_INFO, "[EfectotronFX] '%s': momento %s (%s, parecido %.2f)%s",
 	     parent ? obs_source_get_name(parent) : "?", efx_moment_ids[k], why, score,
 	     any ? "" : " sin efecto elegido");
-	/* el boton "Probar" siempre funciona */
-	if (!any || (strcmp(why, "prueba") != 0 && !launch_allowed(f, efx_moment_ids[k])))
+	/* el momento ha pasado aunque no tenga efecto: un ensayo no cuenta */
+	if (!any && strcmp(why, "prueba") != 0)
+		avisar(efx_moment_ids[k], "");
+	if (!any)
 		return;
+	/* el boton "Probar" siempre funciona */
+	if (strcmp(why, "prueba") != 0) {
+		/* final de partida: sustituye al efecto de la ultima ronda, que acaba
+		 * de salir, aunque no haya pasado el tiempo minimo entre efectos */
+		if (is_match(k) && f->last_was_round)
+			f->last_launch = 0;
+		if (!launch_allowed(f, efx_moment_ids[k]))
+			return;
+		f->last_was_round = is_round(k);
+		avisar(efx_moment_ids[k], "");
+	}
 	float active = f->kind_dur[k] - f->in_s - f->out_s;
 	f->ml.target = true;
 	f->ml.shot_left = active > 0.02f ? active : 0.02f;
@@ -624,27 +674,31 @@ static void detect(struct efx *f)
 		st->last_score = best[k];
 		if (best[k] >= thr[k]) {
 			st->hits++;
-			st->misses = 0;
+			st->miss_ns = 0;
 		} else {
 			st->hits = 0;
-			if (best[k] < thr[k] * 0.6f && ++st->misses >= 3)
-				st->armed = true;
+			if (best[k] < thr[k] * 0.6f) {
+				if (!st->miss_ns)
+					st->miss_ns = now;
+				else if (now - st->miss_ns >= REARM_NS)
+					st->armed = true;
+			}
 		}
-		/* dos muestras seguidas (0,4 s) para no saltar por un fotograma raro;
-		 * se rearma cuando el cartel desaparece; y una espera minima */
-		if (st->hits >= 2 && st->armed &&
+		/* si el parecido es casi total basta una muestra; si no, dos seguidas
+		 * para no saltar por un fotograma raro. Se rearma cuando el cartel
+		 * desaparece; y una espera minima */
+		bool sure = best[k] >= thr[k] && best[k] >= SURE_SCORE;
+		if ((sure || st->hits >= 2) && st->armed &&
 		    (st->last_ns == 0 || now - st->last_ns >= (uint64_t)(f->wait_s * 1e9))) {
 			st->armed = false;
 			st->last_ns = now;
-			bool round = k == EFX_M_RONDA_GANADA || k == EFX_M_RONDA_PERDIDA;
-			bool match = k == EFX_M_VICTORIA || k == EFX_M_DERROTA;
-			if (match && f->pend_kind >= 0) {
+			if (is_match(k) && f->pend_kind >= 0) {
 				blog(LOG_INFO, "[EfectotronFX] ronda descartada: era el final de la partida");
 				f->pend_kind = -1;
 			}
-			if (round && f->round_wait > 0.05f && f->kind_on[k]) {
-				/* en el ultimo asalto el cartel de ronda sale antes que el de
-				 * partida: se espera a ver si llega el de partida */
+			if (is_round(k) && f->round_wait > 0.05f && f->kind_on[k]) {
+				/* opcional (de serie 0 s): en la ultima ronda el cartel de ronda
+				 * sale antes que el de partida; se espera a ver si llega */
 				f->pend_kind = k;
 				f->pend_score = best[k];
 				snprintf(f->pend_who, sizeof(f->pend_who), "%s", who[k] ? who[k] : "?");
@@ -656,9 +710,10 @@ static void detect(struct efx *f)
 	}
 }
 
-static void sample_frame(struct efx *f, obs_source_t *src)
+/* 1) lee la muestra pedida hace un par de fotogramas (ya terminada en la GPU:
+ * no hay espera) */
+static void read_sample(struct efx *f)
 {
-	/* 1) lee la muestra anterior (ya terminada en la GPU: no hay espera) */
 	if (f->staged) {
 		uint8_t *data;
 		uint32_t linesize;
@@ -674,7 +729,10 @@ static void sample_frame(struct efx *f, obs_source_t *src)
 		}
 		f->staged = false;
 	}
+}
 
+static void sample_frame(struct efx *f, obs_source_t *src)
+{
 	/* 2) dibuja la fuente reducida: 2 pasos de la mitad = media de pixeles */
 	uint32_t w = obs_source_get_width(src), h = obs_source_get_height(src);
 	if (!w || !h)
@@ -698,7 +756,9 @@ static void sample_frame(struct efx *f, obs_source_t *src)
 	if (gs_texrender_begin(f->tr_mid, MID_W, MID_H)) {
 		gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
 		gs_ortho(0.0f, (float)w, 0.0f, (float)h, -100.0f, 100.0f);
+		g_sampling = true;
 		obs_source_video_render(src);
+		g_sampling = false;
 		gs_texrender_end(f->tr_mid);
 
 		gs_texrender_reset(f->tr_small);
@@ -713,6 +773,7 @@ static void sample_frame(struct efx *f, obs_source_t *src)
 			gs_texrender_end(f->tr_small);
 			gs_stage_texture(f->stage, gs_texrender_get_texture(f->tr_small));
 			f->staged = true;
+			f->staged_age = 0;
 		}
 	}
 	gs_blend_state_pop();
@@ -727,8 +788,10 @@ static void efx_main_render(void *data, uint32_t cx, uint32_t cy)
 	/* el asistente tambien necesita imagen aunque los momentos esten apagados */
 	if (!f->mom_on && !f->show_box)
 		return;
+	if (f->staged && ++f->staged_age >= STAGE_FRAMES)
+		read_sample(f);
 	uint64_t now = os_gettime_ns();
-	if (now - f->last_sample < SAMPLE_NS)
+	if (f->staged || now - f->last_sample < SAMPLE_NS)
 		return;
 	f->last_sample = now;
 	obs_source_t *src = obs_weak_source_get_source(f->watch);
@@ -853,6 +916,10 @@ static void efx_render(void *data, gs_effect_t *unused)
 {
 	struct efx *f = data;
 	(void)unused;
+	if (g_sampling) {
+		obs_source_skip_video_filter(f->ctx);
+		return;
+	}
 	obs_source_t *target = obs_filter_get_target(f->ctx);
 	uint32_t cx = target ? obs_source_get_base_width(target) : 0;
 	uint32_t cy = target ? obs_source_get_base_height(target) : 0;
@@ -1064,7 +1131,7 @@ static void efx_defaults(obs_data_t *s)
 	obs_data_set_default_string(s, "vigilar", "");
 	obs_data_set_default_string(s, "juego", "auto");
 	obs_data_set_default_double(s, "m_espera", 4.0);
-	obs_data_set_default_double(s, "m_espera_ronda", 5.0);
+	obs_data_set_default_double(s, "m_espera_ronda", 0.0);
 	char key[64];
 	for (int k = 0; k < EFX_M_COUNT; k++) {
 		kind_key(k, "", key, sizeof(key));

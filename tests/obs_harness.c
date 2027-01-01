@@ -16,6 +16,7 @@
 
 static int warnings = 0;
 static int moments_seen = 0, captures_seen = 0, ignored_seen = 0;
+static obs_source_t *clip_media = NULL; /* clip en marcha: el registro dice en que segundo va */
 static void log_handler(int lvl, const char *fmt, va_list args, void *p)
 {
 	char buf[4096];
@@ -25,6 +26,8 @@ static void log_handler(int lvl, const char *fmt, va_list args, void *p)
 		warnings++;
 		printf("AVISO: %s\n", buf);
 	} else if (strstr(buf, "EfectotronFX")) {
+		if (clip_media)
+			printf("[clip %.2f s] ", obs_source_media_get_time(clip_media) / 1000.0);
 		printf("%s\n", buf);
 		if (strstr(buf, "momento "))
 			moments_seen++;
@@ -239,6 +242,10 @@ int main(int argc, char **argv)
 	obs_scene_add(scene, fondo);
 	obs_set_output_source(0, scene_src);
 
+	obs_source_t *f = NULL;
+	if (getenv("EFX_CLIPS"))
+		goto clips;
+
 	/* sin filtro: referencia */
 	os_sleep_ms(300);
 	grab(scene_src);
@@ -247,7 +254,7 @@ int main(int argc, char **argv)
 	/* ---- 1) filtro nuevo: activo desde el principio ---- */
 	obs_data_t *fs = obs_data_create();
 	obs_data_set_int(fs, "efecto", 0); /* CRT (de serie viene "Ninguno") */
-	obs_source_t *f = obs_source_create("efectotronfx_filter", "EfectotronFX", fs, NULL);
+	f = obs_source_create("efectotronfx_filter", "EfectotronFX", fs, NULL);
 	obs_data_release(fs);
 	obs_source_filter_add(fondo, f);
 	os_sleep_ms(500);
@@ -586,8 +593,11 @@ int main(int argc, char **argv)
 		upd_bool(f, "momentos", false);
 	}
 
+clips:
 	/* ---- 11) (local) clips de un juego: EFX_CLIPS="a.mp4:b.mp4" ---- */
 	if (getenv("EFX_CLIPS")) {
+		/* peor caso: el holograma de ronda sigue puesto cuando llega el cartel
+		 * de la partida, y con tiempo minimo entre efectos */
 		obs_module_t *fm = NULL;
 		if (obs_open_module(&fm, "/usr/lib/x86_64-linux-gnu/obs-plugins/obs-ffmpeg.so",
 				    "/usr/share/obs/obs-plugins/obs-ffmpeg") == MODULE_SUCCESS)
@@ -604,13 +614,26 @@ int main(int argc, char **argv)
 			obs_scene_add(sc, media);
 			obs_data_t *es = obs_data_create();
 			obs_data_set_bool(es, "momentos", true);
+			obs_data_set_bool(es, "pausa_on", true);
+			obs_data_set_double(es, "pausa_s", 10.0);
+			const char *ids[4] = {"ronda_ganada", "ronda_perdida", "victoria", "derrota"};
+			for (int i = 0; i < 4; i++) {
+				char key[64];
+				snprintf(key, sizeof(key), "m_%s_ef1", ids[i]);
+				obs_data_set_int(es, key, 4); /* holograma */
+				snprintf(key, sizeof(key), "m_%s_dur", ids[i]);
+				obs_data_set_double(es, key, 6.0);
+			}
 			obs_source_t *ef = obs_source_create("efectotronfx_filter", "Momentos", es, NULL);
 			obs_data_release(es);
 			obs_source_filter_add(media, ef);
 			obs_set_output_source(0, sc_src);
 			int m0 = moments_seen;
 			printf("--- clip %s\n", clip);
-			os_sleep_ms(23000);
+			os_sleep_ms(500);
+			clip_media = media;
+			os_sleep_ms((uint32_t)obs_source_media_get_duration(media));
+			clip_media = NULL;
 			printf("--- momentos en el clip: %d\n", moments_seen - m0);
 			obs_set_output_source(0, NULL);
 			obs_source_filter_remove(media, ef);
@@ -622,7 +645,8 @@ int main(int argc, char **argv)
 	}
 
 	/* ---- 7) quitar el filtro y cerrar sin colgarse ---- */
-	obs_source_filter_remove(fondo, f);
+	if (f)
+		obs_source_filter_remove(fondo, f);
 	obs_source_release(f);
 	obs_set_output_source(0, NULL);
 	obs_source_release(fondo);

@@ -1,6 +1,6 @@
 # Historial de cambios de EfectotronFX by DarthPoti
 
-## 1.1.0-beta.5 - sin publicar
+## 1.1.0-beta.5 - 2027-01-02
 
 - **Los efectos de los momentos saltan mucho antes.** El de ronda ganada o perdida sale en cuanto aparece el cartel: antes esperaba 5 segundos por si era la última ronda. Los de victoria y derrota también salen antes, porque la imagen se mira 15 veces por segundo en lugar de 5.
 - **Última ronda:** sale el efecto de ronda y, cuando llega el cartel de la partida, el de victoria o derrota lo sustituye, aunque tengas puesto un tiempo mínimo entre efectos. Si prefieres que en la última ronda salga solo el de la partida, sube «Esperar antes del efecto de ronda» a 5 s.
